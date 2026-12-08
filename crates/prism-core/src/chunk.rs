@@ -46,9 +46,8 @@ fn validate_sizes(page_size: usize, target_chunk_size: usize) -> Result<(), Pris
 }
 
 impl ChunkPlan {
-    // Plans consist of public byte offsets and may be reused with a mapping.
-    // Validate before indexing and before giving any slice to a backend.
-    pub(crate) fn validate_layout(&self, buf: &[u8]) -> Result<(), PrismError> {
+    /// Validate offsets, lengths and base alignment before indexing a mapped file.
+    pub fn validate_layout(&self, buf: &[u8]) -> Result<(), PrismError> {
         validate_sizes(self.page_size, self.target_chunk_size)?;
         let full = buf.len() / self.page_size * self.page_size;
         if full != 0 && buf.as_ptr() as usize % self.page_size != 0 {

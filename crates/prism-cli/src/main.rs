@@ -2,8 +2,10 @@ mod datagen;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use prism_core::{
-    ChunkKernel, ChunkPlan, MmapFile, PlanExecutor, ScanStats, DEFAULT_MACRO_CHUNK_BYTES,
+    ChunkKernel, ChunkPlan, MmapFile, PlanExecutor, PrismError, ScanStats,
+    DEFAULT_MACRO_CHUNK_BYTES,
 };
+use prism_hal_metal::MetalEngine;
 use prism_hal_simd::SimdEngine;
 use prism_scalar::{scan_contiguous_oracle, ScalarEngine};
 use std::error::Error;
@@ -14,6 +16,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
+const AUTO_METAL_MIN: usize = 64 * MIB;
 
 #[derive(Parser)]
 #[command(version, about = "Page-aligned scanning of NDJSON byte streams")]
@@ -48,10 +51,13 @@ struct ScanArgs {
     /// Target size of each physical chunk in MiB.
     #[arg(long, default_value_t = DEFAULT_MACRO_CHUNK_BYTES / MIB)]
     chunk_mb: usize,
-    /// Select the scalar engine or the best available SIMD backend.
+    /// Auto tries unified-memory Metal from 64 MiB and otherwise uses CPU SIMD.
     #[arg(long, value_enum, default_value = "auto")]
     engine: Engine,
-    /// Worker threads. Zero selects available logical cores, one forces serial execution.
+    /// Maximum zero-copy Metal batch size in MiB, further limited by the device.
+    #[arg(long, default_value = "256")]
+    batch_mb: NonZeroUsize,
+    /// CPU worker threads. Zero selects available cores. Metal uses one host submission thread.
     #[arg(long, default_value_t = 0)]
     threads: usize,
     /// Number of timed scans over one mapping.
@@ -66,6 +72,7 @@ struct ScanArgs {
 #[derive(Copy, Clone, ValueEnum)]
 enum Engine {
     Auto,
+    Metal,
     Simd,
     Scalar,
 }
@@ -74,15 +81,76 @@ impl Engine {
     fn as_str(self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            Self::Metal => "metal",
             Self::Simd => "simd",
             Self::Scalar => "scalar",
         }
     }
 
-    fn select(self) -> Box<dyn ChunkKernel> {
+    fn select(
+        self,
+        bytes: usize,
+        threads: usize,
+        open_metal: impl FnOnce() -> Result<MetalEngine, PrismError>,
+    ) -> Result<(Backend, &'static str), PrismError> {
+        let simd = || Backend::cpu(Box::new(SimdEngine::detect()), threads);
         match self {
-            Self::Auto | Self::Simd => Box::new(SimdEngine::detect()),
-            Self::Scalar => Box::new(ScalarEngine),
+            Self::Scalar => Ok((
+                Backend::cpu(Box::new(ScalarEngine), threads),
+                "explicit scalar request",
+            )),
+            Self::Simd => Ok((simd(), "explicit SIMD request")),
+            Self::Metal => Ok((Backend::Metal(open_metal()?), "explicit Metal request")),
+            Self::Auto if bytes < AUTO_METAL_MIN => {
+                Ok((simd(), "input below 64 MiB auto threshold"))
+            }
+            Self::Auto => match open_metal() {
+                Ok(device) => Ok((
+                    Backend::Metal(device),
+                    "input at or above 64 MiB with unified-memory Metal",
+                )),
+                Err(PrismError::MetalUnavailable) => {
+                    Ok((simd(), "no suitable unified-memory Metal device"))
+                }
+                Err(error) => Err(error),
+            },
+        }
+    }
+}
+
+enum Backend {
+    Cpu(Box<dyn ChunkKernel>, PlanExecutor),
+    Metal(MetalEngine),
+}
+
+impl Backend {
+    fn cpu(kernel: Box<dyn ChunkKernel>, threads: usize) -> Self {
+        Self::Cpu(kernel, PlanExecutor::new(threads))
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Cpu(kernel, _) => kernel.name(),
+            Self::Metal(_) => "metal",
+        }
+    }
+
+    fn host_threads(&self, plan: &ChunkPlan) -> Result<usize, PrismError> {
+        match self {
+            Self::Cpu(_, executor) => executor.thread_count(plan),
+            Self::Metal(_) => Ok(1),
+        }
+    }
+
+    fn scan(
+        &self,
+        mmap: &MmapFile,
+        plan: &ChunkPlan,
+        batch_bytes: usize,
+    ) -> Result<ScanStats, PrismError> {
+        match self {
+            Self::Cpu(kernel, executor) => executor.execute(kernel.as_ref(), mmap, plan),
+            Self::Metal(engine) => engine.scan(mmap, plan, batch_bytes),
         }
     }
 }
@@ -166,6 +234,8 @@ struct Report<'a> {
     oracle: Option<Duration>,
     engine: Engine,
     backend: &'static str,
+    selection_reason: &'static str,
+    batch_mb: usize,
     threads: usize,
     workers: usize,
     runs: &'a [(Duration, ScanStats)],
@@ -193,7 +263,7 @@ impl Report<'_> {
         if scan_ms.ends_with('0') {
             scan_ms.pop();
         }
-        // Backend names and engine options are fixed ASCII identifiers.
+        // Backend names, engine options and routing reasons are fixed ASCII literals.
         let name = |s: &str| {
             if json {
                 format!("\"{s}\"")
@@ -244,6 +314,8 @@ impl Report<'_> {
             ("scan_ms_min", ms(minimum)),
             ("scan_ms_median", scan_ms),
             ("scan_ms_max", ms(maximum)),
+            ("selection_reason", name(self.selection_reason)),
+            ("batch_mb", self.batch_mb.to_string()),
         ];
         if json {
             write!(out, "{{")?;
@@ -279,19 +351,25 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         .chunk_mb
         .checked_mul(MIB)
         .ok_or("chunk size exceeds address space")?;
+    let batch_bytes = args
+        .batch_mb
+        .get()
+        .checked_mul(MIB)
+        .ok_or("batch size exceeds address space")?;
     let start = Instant::now();
     let mmap = MmapFile::open(&args.path)?;
     mmap.advise_sequential();
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
-    let kernel = args.engine.select();
-    let executor = PlanExecutor::new(args.threads);
-    let workers = executor.thread_count(&plan)?;
+    let (backend, selection_reason) =
+        args.engine
+            .select(buf.len(), args.threads, MetalEngine::new)?;
+    let workers = backend.host_threads(&plan)?;
     let mut runs = Vec::new();
     runs.try_reserve_exact(args.repeat.get())?;
     for _ in 0..args.repeat.get() {
         let begin = Instant::now();
-        let stats = executor.execute(kernel.as_ref(), &mmap, &plan)?;
+        let stats = backend.scan(&mmap, &plan, batch_bytes)?;
         runs.push((begin.elapsed(), stats));
     }
     let total = start.elapsed();
@@ -301,9 +379,9 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         let elapsed = begin.elapsed();
         let mut err = io::stderr().lock();
         for (index, (_, actual)) in runs.iter().enumerate() {
-            let status = verify(kernel.name(), actual, &expected, &mut err)?;
+            let status = verify(backend.name(), actual, &expected, &mut err)?;
             if status != 0 {
-                writeln!(err, "backend={} run={}", kernel.name(), index + 1)?;
+                writeln!(err, "backend={} run={}", backend.name(), index + 1)?;
                 return Ok(ExitCode::from(status));
             }
         }
@@ -318,7 +396,9 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         total,
         oracle,
         engine: args.engine,
-        backend: kernel.name(),
+        backend: backend.name(),
+        selection_reason,
+        batch_mb: args.batch_mb.get(),
         threads: args.threads,
         workers,
         runs: &runs,
@@ -420,9 +500,45 @@ mod tests {
         assert_eq!(defaults.engine.as_str(), "auto");
         assert_eq!(defaults.threads, 0);
         assert_eq!(defaults.repeat.get(), 1);
-        for (flag, value) in [("--repeat", "0"), ("--engine", "avx2"), ("--threads", "-1")] {
+        assert_eq!(defaults.batch_mb.get(), 256);
+        for (flag, value) in [
+            ("--repeat", "0"),
+            ("--engine", "avx2"),
+            ("--threads", "-1"),
+            ("--batch-mb", "0"),
+        ] {
             assert!(Cli::try_parse_from(["prism-cli", "scan", "data", flag, value]).is_err());
         }
+    }
+
+    #[test]
+    fn auto_policy_and_headless_routing() {
+        for engine in [Engine::Scalar, Engine::Simd] {
+            engine
+                .select(AUTO_METAL_MIN, 1, || panic!("CPU selection probed Metal"))
+                .unwrap();
+        }
+        let (small, reason) = Engine::Auto
+            .select(AUTO_METAL_MIN - 1, 1, || panic!("small file probed Metal"))
+            .unwrap();
+        assert_eq!(small.name(), SimdEngine::detect().name());
+        assert_eq!(reason, "input below 64 MiB auto threshold");
+        let (headless, reason) = Engine::Auto
+            .select(AUTO_METAL_MIN, 1, || Err(PrismError::MetalUnavailable))
+            .unwrap();
+        assert_eq!(headless.name(), SimdEngine::detect().name());
+        assert_eq!(reason, "no suitable unified-memory Metal device");
+        assert!(matches!(
+            Engine::Metal.select(0, 1, || Err(PrismError::MetalUnavailable)),
+            Err(PrismError::MetalUnavailable)
+        ));
+        // A broken GPU kernel on an available device is a real scan failure.
+        assert!(matches!(
+            Engine::Auto.select(AUTO_METAL_MIN, 1, || Err(PrismError::Metal(
+                "shader".into()
+            ))),
+            Err(PrismError::Metal(_))
+        ));
     }
 
     #[test]
@@ -440,6 +556,8 @@ mod tests {
             oracle: None,
             engine: Engine::Scalar,
             backend: "scalar",
+            selection_reason: "explicit scalar request",
+            batch_mb: 256,
             threads: 0,
             workers: 1,
             runs: &runs,
@@ -473,6 +591,8 @@ mod tests {
             oracle: Some(Duration::from_millis(2)),
             engine: Engine::Scalar,
             backend: "scalar",
+            selection_reason: "explicit scalar request",
+            batch_mb: 256,
             threads: 1,
             workers: 1,
             runs: &[(Duration::from_secs(1), ScanStats::default())],
@@ -481,7 +601,7 @@ mod tests {
         report.write(&mut output, true).unwrap();
         assert_eq!(
             std::str::from_utf8(&output).unwrap().trim_end(),
-            r#"{"page_size":4096,"file_bytes":1073741824,"physical_chunks":64,"scan_ms":1000.000000,"total_ms":1005.000000,"GB/s":1.073741824,"GiB/s":1.000000000,"oracle_verified":true,"oracle_ms":2.000000,"bytes_scanned":0,"chunks_processed":0,"tail_residue_bytes":0,"clean_quotes":0,"structural_chars":0,"record_newlines":0,"records":0,"unclosed_string_at_eof":false,"trailing_backslash_carry_at_eof":false,"engine":"scalar","backend":"scalar","threads":1,"threads_used":1,"repeat":1,"scan_ms_runs":[1000.000000],"scan_ms_min":1000.000000,"scan_ms_median":1000.000000,"scan_ms_max":1000.000000}"#
+            r#"{"page_size":4096,"file_bytes":1073741824,"physical_chunks":64,"scan_ms":1000.000000,"total_ms":1005.000000,"GB/s":1.073741824,"GiB/s":1.000000000,"oracle_verified":true,"oracle_ms":2.000000,"bytes_scanned":0,"chunks_processed":0,"tail_residue_bytes":0,"clean_quotes":0,"structural_chars":0,"record_newlines":0,"records":0,"unclosed_string_at_eof":false,"trailing_backslash_carry_at_eof":false,"engine":"scalar","backend":"scalar","threads":1,"threads_used":1,"repeat":1,"scan_ms_runs":[1000.000000],"scan_ms_min":1000.000000,"scan_ms_median":1000.000000,"scan_ms_max":1000.000000,"selection_reason":"explicit scalar request","batch_mb":256}"#
         );
     }
 }
