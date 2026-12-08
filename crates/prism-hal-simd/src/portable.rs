@@ -32,3 +32,13 @@ pub(super) fn project(block: &[u8; 64]) -> BlockMasks {
     }
     masks
 }
+
+#[inline]
+pub(super) fn equal_mask(block: &[u8; 64], byte: u8) -> u64 {
+    let mut mask = 0;
+    for (i, lane) in block.chunks_exact(8).enumerate() {
+        let word = u64::from_le_bytes(lane.try_into().expect("eight-byte lane"));
+        mask |= pack(equal(word, byte)) << (i * 8);
+    }
+    mask
+}

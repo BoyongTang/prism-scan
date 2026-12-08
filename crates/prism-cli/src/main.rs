@@ -1,4 +1,6 @@
 mod datagen;
+mod routing;
+mod streaming;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use prism_core::{
@@ -7,16 +9,18 @@ use prism_core::{
 };
 use prism_hal_metal::MetalEngine;
 use prism_hal_simd::SimdEngine;
+use prism_query::executor::{execute_mmap_in, execute_stdin, QueryBackend, WINDOW_BYTES};
 use prism_scalar::{scan_contiguous_oracle, ScalarEngine};
+use rayon::{ThreadPool, ThreadPoolBuilder};
+use routing::AdaptiveDispatcher;
 use std::error::Error;
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
-const AUTO_METAL_MIN: usize = 64 * MIB;
 
 #[derive(Parser)]
 #[command(version, about = "Page-aligned scanning of NDJSON byte streams")]
@@ -43,15 +47,22 @@ enum Command {
     },
     /// Scan a finalized file. Keep its contents and length stable while mapped.
     Scan(ScanArgs),
+    /// Filter original NDJSON records or aggregate them. Omit PATH or use - for stdin.
+    Query(QueryArgs),
 }
 
 #[derive(Args)]
 struct ScanArgs {
-    path: PathBuf,
+    /// Finalized file, or "-" (default) for a stream of bytes on stdin.
+    path: Option<PathBuf>,
+    /// Override the file size at which auto tries Metal, in MiB (0 always tries).
+    /// Default: 64 MiB; Apple M5 Pro uses SIMD through the measured 4 GiB range.
+    #[arg(long)]
+    gpu_threshold_mb: Option<usize>,
     /// Target size of each physical chunk in MiB.
     #[arg(long, default_value_t = DEFAULT_MACRO_CHUNK_BYTES / MIB)]
     chunk_mb: usize,
-    /// Auto tries unified-memory Metal from 64 MiB and otherwise uses CPU SIMD.
+    /// Auto uses CPU SIMD for stdin and tries unified-memory Metal above the file threshold.
     #[arg(long, value_enum, default_value = "auto")]
     engine: Engine,
     /// Maximum zero-copy Metal batch size in MiB, further limited by the device.
@@ -69,6 +80,21 @@ struct ScanArgs {
     json: bool,
 }
 
+#[derive(Args)]
+struct QueryArgs {
+    query: String,
+    path: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "auto")]
+    engine: Engine,
+    /// Override the file size at which auto tries Metal, in MiB (0 always tries).
+    /// Default: 64 MiB; Apple M5 Pro uses SIMD through the measured 4 GiB range.
+    #[arg(long)]
+    gpu_threshold_mb: Option<usize>,
+    /// CPU workers for sieving and ordered exact evaluation. Zero selects available cores.
+    #[arg(long, default_value_t = 0)]
+    threads: usize,
+}
+
 #[derive(Copy, Clone, ValueEnum)]
 enum Engine {
     Auto,
@@ -84,36 +110,6 @@ impl Engine {
             Self::Metal => "metal",
             Self::Simd => "simd",
             Self::Scalar => "scalar",
-        }
-    }
-
-    fn select(
-        self,
-        bytes: usize,
-        threads: usize,
-        open_metal: impl FnOnce() -> Result<MetalEngine, PrismError>,
-    ) -> Result<(Backend, &'static str), PrismError> {
-        let simd = || Backend::cpu(Box::new(SimdEngine::detect()), threads);
-        match self {
-            Self::Scalar => Ok((
-                Backend::cpu(Box::new(ScalarEngine), threads),
-                "explicit scalar request",
-            )),
-            Self::Simd => Ok((simd(), "explicit SIMD request")),
-            Self::Metal => Ok((Backend::Metal(open_metal()?), "explicit Metal request")),
-            Self::Auto if bytes < AUTO_METAL_MIN => {
-                Ok((simd(), "input below 64 MiB auto threshold"))
-            }
-            Self::Auto => match open_metal() {
-                Ok(device) => Ok((
-                    Backend::Metal(device),
-                    "input at or above 64 MiB with unified-memory Metal",
-                )),
-                Err(PrismError::MetalUnavailable) => {
-                    Ok((simd(), "no suitable unified-memory Metal device"))
-                }
-                Err(error) => Err(error),
-            },
         }
     }
 }
@@ -357,13 +353,16 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         .checked_mul(MIB)
         .ok_or("batch size exceeds address space")?;
     let start = Instant::now();
-    let mmap = MmapFile::open(&args.path)?;
+    let Some(path) = mapped_path(&args.path) else {
+        return streaming::scan(args);
+    };
+    let mmap = MmapFile::open(path)?;
     mmap.advise_sequential();
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
+    let dispatcher = AdaptiveDispatcher::for_file(args.gpu_threshold_mb, args.engine)?;
     let (backend, selection_reason) =
-        args.engine
-            .select(buf.len(), args.threads, MetalEngine::new)?;
+        dispatcher.select(args.engine, buf.len(), args.threads, MetalEngine::new)?;
     let workers = backend.host_threads(&plan)?;
     let mut runs = Vec::new();
     runs.try_reserve_exact(args.repeat.get())?;
@@ -407,9 +406,78 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn mapped_path(path: &Option<PathBuf>) -> Option<&Path> {
+    path.as_deref().filter(|path| *path != Path::new("-"))
+}
+
+fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {
+    let count = if threads == 0 {
+        std::thread::available_parallelism()?.get()
+    } else {
+        threads
+    };
+    if count > rayon::max_num_threads() {
+        return Err(PrismError::ThreadPool("thread limit exceeded".into()));
+    }
+    ThreadPoolBuilder::new()
+        .num_threads(count)
+        .build()
+        .map_err(|e| PrismError::ThreadPool(e.to_string()))
+}
+
+fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
+    let query = prism_query::parse(&args.query)?;
+    let pool = worker_pool(args.threads)?;
+    let mut out = BufWriter::with_capacity(WINDOW_BYTES, io::stdout().lock());
+    if let Some(path) = mapped_path(&args.path) {
+        let file = MmapFile::open(path)?;
+        file.advise_sequential();
+        let dispatcher = AdaptiveDispatcher::for_file(args.gpu_threshold_mb, args.engine)?;
+        let (selected, _) = dispatcher.select(
+            args.engine,
+            file.as_slice().len(),
+            args.threads,
+            MetalEngine::new,
+        )?;
+        let backend = match &selected {
+            Backend::Metal(metal) => QueryBackend::Metal(metal),
+            Backend::Cpu(_, _) if matches!(args.engine, Engine::Scalar) => QueryBackend::Scalar,
+            Backend::Cpu(_, _) => QueryBackend::Simd,
+        };
+        execute_mmap_in(&file, &query, backend, Some(&pool), &mut out)?;
+    } else {
+        if matches!(args.engine, Engine::Metal) {
+            return Err("Metal requires a mapped file; use auto or simd for stdin".into());
+        }
+        execute_stdin(
+            &query,
+            matches!(args.engine, Engine::Scalar),
+            Some(&pool),
+            &mut out,
+        )?;
+    }
+    out.flush()?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn broken_pipe(err: &(dyn Error + 'static)) -> bool {
+    let mut cause = Some(err);
+    while let Some(error) = cause {
+        if error
+            .downcast_ref::<io::Error>()
+            .is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
+        {
+            return true;
+        }
+        cause = error.source();
+    }
+    false
+}
+
 fn run() -> Result<ExitCode, Box<dyn Error>> {
     match Cli::parse().command {
         Command::Scan(args) => scan_file(&args),
+        Command::Query(args) => run_query(&args),
         Command::Datagen {
             output,
             target_bytes,
@@ -429,6 +497,9 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
+        if broken_pipe(error.as_ref()) {
+            return ExitCode::SUCCESS;
+        }
         eprintln!("prism-cli: {error}");
         ExitCode::FAILURE
     })
@@ -513,28 +584,35 @@ mod tests {
 
     #[test]
     fn auto_policy_and_headless_routing() {
+        let spec = AdaptiveDispatcher::resolve(None, || false).unwrap();
+        let threshold = 64 * MIB;
         for engine in [Engine::Scalar, Engine::Simd] {
-            engine
-                .select(AUTO_METAL_MIN, 1, || panic!("CPU selection probed Metal"))
-                .unwrap();
+            spec.select(engine, threshold, 1, || {
+                panic!("CPU selection probed Metal")
+            })
+            .unwrap();
         }
-        let (small, reason) = Engine::Auto
-            .select(AUTO_METAL_MIN - 1, 1, || panic!("small file probed Metal"))
+        let (small, reason) = spec
+            .select(Engine::Auto, threshold - 1, 1, || {
+                panic!("small file probed Metal")
+            })
             .unwrap();
         assert_eq!(small.name(), SimdEngine::detect().name());
-        assert_eq!(reason, "input below 64 MiB auto threshold");
-        let (headless, reason) = Engine::Auto
-            .select(AUTO_METAL_MIN, 1, || Err(PrismError::MetalUnavailable))
+        assert_eq!(reason, spec.simd_reason);
+        let (headless, reason) = spec
+            .select(Engine::Auto, threshold, 1, || {
+                Err(PrismError::MetalUnavailable)
+            })
             .unwrap();
         assert_eq!(headless.name(), SimdEngine::detect().name());
         assert_eq!(reason, "no suitable unified-memory Metal device");
         assert!(matches!(
-            Engine::Metal.select(0, 1, || Err(PrismError::MetalUnavailable)),
+            spec.select(Engine::Metal, 0, 1, || Err(PrismError::MetalUnavailable)),
             Err(PrismError::MetalUnavailable)
         ));
         // A broken GPU kernel on an available device is a real scan failure.
         assert!(matches!(
-            Engine::Auto.select(AUTO_METAL_MIN, 1, || Err(PrismError::Metal(
+            spec.select(Engine::Auto, threshold, 1, || Err(PrismError::Metal(
                 "shader".into()
             ))),
             Err(PrismError::Metal(_))

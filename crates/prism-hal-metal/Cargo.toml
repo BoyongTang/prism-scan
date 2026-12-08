@@ -10,9 +10,9 @@ workspace = true
 
 [dependencies]
 prism-core.workspace = true
+prism-hal-simd.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-prism-hal-simd.workspace = true
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSError"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = [
@@ -23,6 +23,5 @@ objc2-metal = { version = "0.3.2", default-features = false, features = [
 
 [dev-dependencies]
 prism-scalar.workspace = true
-prism-hal-simd.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

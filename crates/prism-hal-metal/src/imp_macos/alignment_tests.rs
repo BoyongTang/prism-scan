@@ -70,7 +70,7 @@ fn four_kib_page_offsets_scan_only_the_doubly_aligned_interior() {
         // Reject an invalid address before invoking the native no-copy API,
         // even if the caller bypasses the scan planner and supplies a full tile.
         assert!(matches!(
-            engine.submit(&view[..TILE_BYTES], PAGE, false),
+            engine.submit(&view[..TILE_BYTES], PAGE, false, None),
             Err(PrismError::Invariant(_))
         ));
         let head = TILE_BYTES - address_mod;
@@ -109,6 +109,58 @@ fn four_kib_page_offsets_scan_only_the_doubly_aligned_interior() {
                 actual, expected,
                 "pointer modulo 16 KiB={address_mod}, len={len}"
             );
+        }
+    }
+}
+
+#[test]
+fn four_kib_sieve_preserves_each_original_tile_and_escape_carry() {
+    use prism_hal_simd::sieve::sieve_tile;
+
+    if !MetalEngine::is_available() {
+        return;
+    }
+    let engine = MetalEngine::new().unwrap();
+    let key = b"\"payment_error\"";
+    let anchors = [key.to_vec()];
+    let mut bytes = vec![b'x'; 16 * TILE_BYTES];
+    for page in bytes.chunks_exact_mut(PAGE) {
+        page[31..37].copy_from_slice(b"\"i\n\"o\n");
+    }
+    // Carry must survive the entire first tile for every tested start.
+    bytes[..2 * TILE_BYTES].fill(b'\\');
+    // Each possible 4 KiB phase has a split anchor in one pair of tiles,
+    // and complete anchors in others. Both halves of a split are absent
+    // from the tile-local candidates unless the spelling also occurs there.
+    for phase in 0..4 {
+        let begin = (4 + 3 * phase) * TILE_BYTES + phase * PAGE - 4;
+        bytes[begin..begin + key.len()].copy_from_slice(key);
+    }
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&bytes).unwrap();
+    let mmap = MmapFile::open(file.path()).unwrap();
+    let storage = mmap.as_slice();
+    let base_mod = storage.as_ptr() as usize % TILE_BYTES;
+    for address_mod in [PAGE, 2 * PAGE, 3 * PAGE] {
+        let offset = (TILE_BYTES + address_mod - base_mod) % TILE_BYTES;
+        let view = &storage[offset..offset + 15 * TILE_BYTES];
+        assert_eq!(view.as_ptr() as usize % TILE_BYTES, address_mod);
+        for incoming in [false, true] {
+            let result =
+                autoreleasepool(|_| engine.sieve_inner(view, PAGE, incoming, &anchors)).unwrap();
+            let mut carry = incoming;
+            let expected: Vec<_> = view
+                .chunks_exact(TILE_BYTES)
+                .map(|tile| {
+                    let scalar = sieve_tile(tile, carry, &anchors, true);
+                    carry = scalar.outgoing_escape;
+                    scalar
+                })
+                .collect();
+            assert_eq!(result[0].outgoing_escape, incoming);
+            assert!(result.iter().any(|tile| !tile.candidate));
+            assert!(result.iter().skip(2).any(|tile| tile.candidate));
+            assert_eq!(result, expected, "pointer modulo 16 KiB={address_mod}");
         }
     }
 }

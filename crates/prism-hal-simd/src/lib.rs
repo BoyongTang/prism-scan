@@ -7,6 +7,7 @@ pub mod bitmath;
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 mod neon;
 mod portable;
+pub mod sieve;
 
 use prism_core::{ChunkKernel, ChunkRawSummary};
 

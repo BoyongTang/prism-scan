@@ -14,6 +14,16 @@ impl MetalEngine {
         Err(PrismError::MetalUnavailable)
     }
 
+    pub fn sieve(
+        &self,
+        _: &MmapFile,
+        _: std::ops::Range<usize>,
+        _: bool,
+        _: &[Vec<u8>],
+    ) -> Result<Vec<prism_hal_simd::sieve::SieveTile>, PrismError> {
+        Err(PrismError::MetalUnavailable)
+    }
+
     pub fn scan(&self, _: &MmapFile, _: &ChunkPlan, _: usize) -> Result<ScanStats, PrismError> {
         Err(PrismError::MetalUnavailable)
     }

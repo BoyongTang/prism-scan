@@ -12,7 +12,10 @@ use objc2_metal::{
 use prism_core::{
     reduce_summaries, ChunkKernel, ChunkPlan, ChunkRawSummary, MmapFile, PrismError, ScanStats,
 };
-use prism_hal_simd::SimdEngine;
+use prism_hal_simd::{
+    sieve::{sieve_tile, SieveTile, MAX_ANCHORS, MAX_ANCHOR_BYTES},
+    SimdEngine,
+};
 use std::{collections::VecDeque, mem, ptr::NonNull};
 
 type Metal<T> = Retained<ProtocolObject<T>>;
@@ -22,6 +25,7 @@ pub struct MetalEngine {
     device: Metal<dyn MTLDevice>,
     queue: Metal<dyn MTLCommandQueue>,
     pipeline: Metal<dyn MTLComputePipelineState>,
+    sieve_pipeline: Metal<dyn MTLComputePipelineState>,
 }
 
 // hasUnifiedMemory is available starting with macOS Catalina.
@@ -47,17 +51,22 @@ impl MetalEngine {
                     None,
                 )
                 .map_err(|e| PrismError::Metal(format!("shader compilation: {e}")))?;
-            let function = library
-                .newFunctionWithName(&NSString::from_str("scan_tiles"))
-                .ok_or_else(|| PrismError::Metal("missing scan_tiles entry point".into()))?;
-            let pipeline = device
-                .newComputePipelineStateWithFunction_error(&function)
-                .map_err(|e| PrismError::Metal(format!("compute pipeline: {e}")))?;
-            if pipeline.maxTotalThreadsPerThreadgroup() < 256 {
-                return Err(PrismError::Metal(
-                    "pipeline cannot dispatch 256 threads per tile".into(),
-                ));
-            }
+            let make_pipeline = |name: &str| {
+                let function = library
+                    .newFunctionWithName(&NSString::from_str(name))
+                    .ok_or_else(|| PrismError::Metal(format!("missing {name} entry point")))?;
+                let pipeline = device
+                    .newComputePipelineStateWithFunction_error(&function)
+                    .map_err(|e| PrismError::Metal(format!("compute pipeline {name}: {e}")))?;
+                if pipeline.maxTotalThreadsPerThreadgroup() < 256 {
+                    return Err(PrismError::Metal(format!(
+                        "{name} cannot dispatch 256 threads per tile"
+                    )));
+                }
+                Ok(pipeline)
+            };
+            let pipeline = make_pipeline("scan_tiles")?;
+            let sieve_pipeline = make_pipeline("sieve_tiles_kernel")?;
             let queue = device
                 .newCommandQueue()
                 .ok_or_else(|| PrismError::Metal("cannot create command queue".into()))?;
@@ -65,6 +74,7 @@ impl MetalEngine {
                 device,
                 queue,
                 pipeline,
+                sieve_pipeline,
             })
         })
     }
@@ -77,6 +87,87 @@ impl MetalEngine {
         batch_bytes: usize,
     ) -> Result<ScanStats, PrismError> {
         autoreleasepool(|_| self.scan_inner(mmap.as_slice(), mmap.page_size(), plan, batch_bytes))
+    }
+
+    /// Sieve native-page-aligned, complete 16 KiB tiles of this mapping.
+    /// Compute each LF bitmap on the range's original tile grid. A mapped
+    /// start between 16 KiB boundaries uses SIMD for those same tiles.
+    /// The caller handles the final partial tile. Quote state is relative to
+    /// a closed string on tile entry; escape state is carried between tiles.
+    pub fn sieve(
+        &self,
+        mmap: &MmapFile,
+        range: std::ops::Range<usize>,
+        incoming_escape: bool,
+        anchors: &[Vec<u8>],
+    ) -> Result<Vec<SieveTile>, PrismError> {
+        let bytes = mmap.as_slice().get(range).ok_or(PrismError::Invariant(
+            "Metal sieve range exceeds the mapped input",
+        ))?;
+        autoreleasepool(|_| self.sieve_inner(bytes, mmap.page_size(), incoming_escape, anchors))
+    }
+
+    fn sieve_inner(
+        &self,
+        bytes: &[u8],
+        page: usize,
+        incoming_escape: bool,
+        anchors: &[Vec<u8>],
+    ) -> Result<Vec<SieveTile>, PrismError> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        if bytes.as_ptr() as usize % page != 0 || bytes.len() % page.max(TILE_BYTES) != 0 {
+            return Err(PrismError::Invariant("invalid mapped Metal sieve range"));
+        }
+        if bytes.as_ptr() as usize % TILE_BYTES != 0 {
+            // Each result describes a tile on the caller's grid. Peeling a
+            // prefix here would shift every LF bit and anchor boundary.
+            let mut carry = incoming_escape;
+            return Ok(bytes
+                .chunks_exact(TILE_BYTES)
+                .map(|chunk| {
+                    let tile = sieve_tile(chunk, carry, anchors, false);
+                    carry = tile.outgoing_escape;
+                    tile
+                })
+                .collect());
+        }
+        let args = SieveArgs::new(anchors);
+        let mut incoming = incoming_escape;
+        let mut result = Vec::with_capacity(bytes.len() / TILE_BYTES);
+        let quantum = page.max(TILE_BYTES);
+        let batch = self
+            .device
+            .maxBufferLength()
+            .min(crate::DEFAULT_BATCH_BYTES)
+            / quantum
+            * quantum;
+        if batch == 0 {
+            return Err(PrismError::InvalidChunkSize);
+        }
+        for block in bytes.chunks(batch) {
+            let mut flight = self.submit(block, page, incoming, Some(&args))?;
+            flight.wait()?;
+            // SAFETY: Only sieve_tiles_kernel has been submitted for this
+            // output, and the completed dispatch wrote one fully initialized
+            // C-layout GpuSieveTile per group. It contains only u64 fields.
+            let tiles = unsafe { flight.rows::<GpuSieveTile>()? };
+            for tile in tiles {
+                if tile.flags > 15 || ((tile.flags & 8 != 0) != incoming) {
+                    return Err(PrismError::Invariant("invalid Metal sieve tile carry"));
+                }
+                incoming = tile.flags & 4 != 0;
+                result.push(SieveTile {
+                    newlines: tile.newlines,
+                    outside_newlines: tile.outside,
+                    odd_quotes: tile.flags & 1 != 0,
+                    candidate: tile.flags & 2 != 0,
+                    outgoing_escape: incoming,
+                });
+            }
+        }
+        Ok(result)
     }
 
     fn scan_inner(
@@ -122,7 +213,7 @@ impl MetalEngine {
                 if pending.len() == 2 {
                     pending.pop_front().unwrap().collect(&mut results)?;
                 }
-                let flight = self.submit(block, page, incoming)?;
+                let flight = self.submit(block, page, incoming, None)?;
                 pending.push_back(flight);
                 // Look only in this batch. An even-length all-slash batch
                 // preserves its input carry, including across many batches.
@@ -159,6 +250,7 @@ impl MetalEngine {
         bytes: &'a [u8],
         page: usize,
         incoming: bool,
+        sieve: Option<&SieveArgs>,
     ) -> Result<Flight<'a>, PrismError> {
         let len = bytes.len();
         let pointer = bytes.as_ptr();
@@ -180,8 +272,8 @@ impl MetalEngine {
         // address and nonzero length are multiples of both the OS page and
         // 16 KiB, and len is within maxBufferLength. The shader only reads
         // buffer 0. The nil deallocator leaves ownership with the mapping.
-        // Flight retains its borrow and
-        // waits for the command before either buffer or mmap can be released.
+        // Flight retains its borrow and waits for the command before either
+        // buffer or mmap can be released.
         let input = unsafe {
             self.device
                 .newBufferWithBytesNoCopy_length_options_deallocator(pointer, len, options, None)
@@ -192,9 +284,14 @@ impl MetalEngine {
                 "Metal input does not alias the mapped range",
             ));
         }
+        let stride = if sieve.is_some() {
+            mem::size_of::<GpuSieveTile>()
+        } else {
+            mem::size_of::<GpuTileSummary>()
+        };
         let output = self
             .device
-            .newBufferWithLength_options(groups * mem::size_of::<GpuTileSummary>(), options)
+            .newBufferWithLength_options(groups * stride, options)
             .ok_or_else(|| PrismError::Metal("cannot allocate tile summaries".into()))?;
         let command = self
             .queue
@@ -203,13 +300,26 @@ impl MetalEngine {
         let encoder = command
             .computeCommandEncoder()
             .ok_or_else(|| PrismError::Metal("cannot create compute encoder".into()))?;
-        encoder.setComputePipelineState(&self.pipeline);
+        encoder.setComputePipelineState(if sieve.is_some() {
+            &self.sieve_pipeline
+        } else {
+            &self.pipeline
+        });
         let carry = u32::from(incoming);
-        // SAFETY: Both buffer offsets are zero. The page- and tile-aligned
-        // input covers exactly groups complete tiles, with one output struct
-        // per group. Flight holds both buffers and the mapping borrow through
-        // GPU completion. setBytes copies the initialized u32 before it expires.
+        // SAFETY: Both kernels read exactly the complete page- and tile-aligned
+        // input and write one output struct per group. The offsets are zero,
+        // Flight retains both buffers and the mmap borrow through completion,
+        // and setBytes copies the initialized constants into command storage.
         unsafe {
+            if let Some(args) = sieve {
+                // Both kernels use zero offsets. Buffer 3 in the sieve kernel
+                // is an initialized 84-byte constant, copied by setBytes.
+                encoder.setBytes_length_atIndex(
+                    NonNull::from(args).cast(),
+                    mem::size_of::<SieveArgs>(),
+                    3,
+                );
+            }
             encoder.setBuffer_offset_atIndex(Some(&input), 0, 0);
             encoder.setBuffer_offset_atIndex(Some(&output), 0, 1);
             encoder.setBytes_length_atIndex(NonNull::from(&carry).cast(), mem::size_of::<u32>(), 2);
@@ -254,7 +364,7 @@ struct Flight<'a> {
 }
 
 impl Flight<'_> {
-    fn collect(mut self, into: &mut Vec<TileResult>) -> Result<(), PrismError> {
+    fn wait(&mut self) -> Result<(), PrismError> {
         self.command.waitUntilCompleted();
         self.waited = true;
         if self.command.status() != MTLCommandBufferStatus::Completed {
@@ -264,18 +374,29 @@ impl Flight<'_> {
             );
             return Err(PrismError::Metal(format!("GPU command failed: {reason}")));
         }
+        Ok(())
+    }
+
+    // Caller must match T with the submitted MSL output ABI and wait first.
+    unsafe fn rows<T>(&self) -> Result<&[T], PrismError> {
         let count = self.bytes.len() / TILE_BYTES;
-        let ptr = self.output.contents().cast::<GpuTileSummary>();
-        if self.output.length() != count * mem::size_of::<GpuTileSummary>()
-            || ptr.as_ptr() as usize % mem::align_of::<GpuTileSummary>() != 0
+        let ptr = self.output.contents().cast::<T>();
+        if self.output.length() != count * mem::size_of::<T>()
+            || ptr.as_ptr() as usize % mem::align_of::<T>() != 0
         {
             return Err(PrismError::Invariant("Metal summary buffer layout"));
         }
-        // SAFETY: This completed dispatch wrote exactly one 64-byte C-layout
-        // summary per group, with all eight u64 fields initialized. Shared
-        // storage is coherent after the wait, owned by self.output, and aligned
-        // and sized as checked above. No GPU command can write it again.
-        let tiles = unsafe { std::slice::from_raw_parts(ptr.as_ptr(), count) };
+        // SAFETY: The caller established completion and the exact T written
+        // per group. Shared storage is coherent and aligned/sized as checked.
+        // The returned borrow cannot outlive self.output.
+        Ok(unsafe { std::slice::from_raw_parts(ptr.as_ptr(), count) })
+    }
+
+    fn collect(mut self, into: &mut Vec<TileResult>) -> Result<(), PrismError> {
+        self.wait()?;
+        // SAFETY: Scan mode writes one completely initialized GpuTileSummary
+        // per threadgroup. It consists entirely of u64 values.
+        let tiles = unsafe { self.rows::<GpuTileSummary>()? };
         for (i, tile) in tiles.iter().enumerate() {
             let incoming = tile._reserved == 1;
             if tile.bytes_len != TILE_BYTES as u64
@@ -315,6 +436,40 @@ impl Drop for Flight<'_> {
         }
     }
 }
+
+#[repr(C)]
+struct SieveArgs {
+    count: u32,
+    lengths: [u32; MAX_ANCHORS],
+    bytes: [[u8; MAX_ANCHOR_BYTES]; MAX_ANCHORS],
+}
+
+impl SieveArgs {
+    fn new(anchors: &[Vec<u8>]) -> Self {
+        let mut args = Self {
+            count: 0,
+            lengths: [0; MAX_ANCHORS],
+            bytes: [[0; MAX_ANCHOR_BYTES]; MAX_ANCHORS],
+        };
+        // Unsupported anchor sets retain every tile, as on CPU.
+        if anchors.len() <= MAX_ANCHORS && anchors.iter().all(|a| a.len() <= MAX_ANCHOR_BYTES) {
+            args.count = anchors.len() as u32;
+            for (i, a) in anchors.iter().enumerate() {
+                args.lengths[i] = a.len() as u32;
+                args.bytes[i][..a.len()].copy_from_slice(a);
+            }
+        }
+        args
+    }
+}
+#[repr(C)]
+struct GpuSieveTile {
+    newlines: [u64; 256],
+    outside: [u64; 256],
+    flags: u64,
+}
+const _: () = assert!(mem::size_of::<GpuSieveTile>() == 4104);
+const _: () = assert!(mem::size_of::<SieveArgs>() == 84);
 
 #[cfg(test)]
 mod alignment_tests;
