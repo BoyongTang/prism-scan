@@ -1,0 +1,131 @@
+app	Matawai i ngā awa paita NDJSON mā ngā poraka e hāngai ana ki ngā paenga whārangi pūmahara
+datagen	Waihangatia he kōnae kia rite pū ki te rahi kua tohua, me ngā pūkete tika me ngā pūkete hapa. Ka puta anō aua raraunga ina ōrite ngā tautuhinga.
+scan	Matawaia he kōnae kua mutu te tuhi. Me pūmau te ihirangi me te roa o te kōnae i te wā e maherehia ana ki te pūmahara.
+query	Tātarihia ngā pūkete NDJSON taketake, tātaihia rānei ō rātou tatauranga. Waiho te ara kia wātea, whakamahia rānei te - hei pānui i te tāuru paerewa.
+usage	Te whakamahi
+commands	Ngā tono
+options	Ngā kōwhiringa
+arguments	Ngā tohenga
+default	Uara taunoa
+values	Ngā uara e whakaaetia ana
+help	Whakaaturia te āwhina
+help_command	Whakaaturia te āwhina mō tētahi tono
+version	Whakaaturia te putanga
+lang	Te reo mō te āwhina me ngā karere tātaritanga
+languages	Ngā reo e wātea ana
+path	Kōnae tāuru. Waiho te ara kia wātea, whakamahia rānei te - hei pānui i te tāuru paerewa.
+query_expr	He pātai hei tātari pūkete, hei tātai rānei i ngā tatauranga
+output	Te ara hei tuhi i te kōnae NDJSON hou
+target_bytes	Te rahi o te putanga ki te paita, ki ngā waeine tāhūrua rānei pērā i te 64K, 4MiB, 1GiB
+seed	Te kākano SplitMix64 hei tau ā-ira, hei tau pūtake-16 rānei
+dirty_ratio	Te tūponotanga ka puta he pūāhua rārangi hou LF kāore i whai tohu escape i roto i tētahi aho kua kōwaetia ki ngā tohukī
+gpu_threshold	Te rahi iti rawa o te kōnae ki te MiB hei whakamātau i te GPU ā-pūmārō (ki te 0, ka whakamātauria ngā rahi katoa). Ko te taunoa he 64 MiB. Ka whakamahia te SIMD i te Apple M5 Pro tae noa ki te 4 GiB.
+chunk_mb	Te rahi e hiahiatia ana mō ia poraka ā-tinana ki te MiB
+engine	Pūkaha tātai. Ka whakamahi a auto i te SIMD o te CPU mō te tāuru paerewa, ā, ka kōwhiri pūmārō i runga i te rahi o te kōnae.
+batch_mb	Te rahinga mōrahi o te huinga mahi GPU ki te MiB (ko te taunoa he 256 mō Metal, he 32 mō wgpu)
+stats	Tuhia ngā wā, te takotoranga o te tāuru me ngā karere tātaritanga o te pūkaha ki stderr
+threads	Te maha o ngā miro mahi CPU. Ki te 0 te uara, ka whakamahia ngā uho e wātea ana.
+repeat	Te maha o ngā matawai ka inea te wā ki runga i te mahere pūmahara kotahi
+verify_oracle	Whakatauritea ia hua ki te hua o tētahi pūnaha tohutoro scalar motuhake
+json	Tuhia te pūrongo matawai ki te hōputu JSON kia taea e te mīhini te pānui
+error	Hapa
+hint_help	Whakamahia te --help kia kite i te āwhina.
+unknown_arg	Tohenga tē mōhiotia: {arg}
+unknown_cmd	Tono tē mōhiotia: {arg}
+required	E ngaro ana te tohenga e hiahiatia ana: {arg}
+bad_value	Kāore te uara {value} e tika mō {arg}
+conflict	He tohenga taupatupatu, kua tāruaruatia rānei: {arg}
+bad_args	Kei te hē ngā tohenga o te tono
+bad_lang	Kāore tēnei reo e tautokona ana: {value}
+bad_size	Whakamahia he tau tōpū kāore i raro i te kore. Ka taea te tāpiri i te K, M, G rānei hei tohu rahi tāhūrua.
+bad_seed	Whakamahia he kākano 64-moka kore-tohu, hei tau ā-ira, hei tau pūtake-16 rānei.
+bad_ratio	Whakamahia he tūponotanga whai mutunga mai i te 0 ki te 1.
+bad_integer	Whakamahia he tau tōpū kāore i raro i te kore, kei roto hoki i te awhe e whakaaetia ana.
+stdin_gpu	Me whai kōnae kua maherehia ki te pūmahara ngā pūkaha GPU. Mō te tāuru paerewa, whakamahia te auto, te simd rānei.
+invalid_page	Kei te hē te rahi o te whārangi pūnaha
+invalid_chunk	Kei te hē te rahi o te poraka mō te tukutuku i tonoa
+size_overflow	He nui rawa te rahi mō te wāhi wāhitau e tautokona ana
+threads_error	Kāore i taea ngā miro mahi te whirihora
+metal_missing	Kāore he pūrere Metal e tika ana, he pūmahara whakakotahi tōna
+vulkan_missing	Kāore he pūurutau tātai wgpu e tika ana
+backend_error	I rahua te pūkaha tātai
+invariant	I rahua te arowhai ā-roto i te ōritetanga o ngā raraunga
+io_error	Hapa tāuru/putanga
+file_missing	Kāore i kitea te kōnae, te whaiaronga rānei
+permission	Kāore i whakaaetia
+allocation	Kāore i taea te tohatoha pūmahara
+operation_failed	I rahua te mahi
+query_error	Hapa pātai i te tīwae {column}: {detail}
+query_empty	He pātai kau
+query_agg	Me whai count, stats(.path) rānei
+query_trailing	He tāuru kāore i whakaarotia i te mutunga o te pātai
+query_complex	He whīwhiwhi rawa te pātai mō te tepe kua whakaritea
+query_op	Me whai pūmahi whakataurite
+query_type	Kāore tēnei pūmahi e whakaae ki tēnei momo uara ā-tuhi
+query_field	Me whai ingoa āpure
+query_zero	He kore kei mua i te tau
+query_range	Kei waho te tau i te awhe
+query_digit	Me whai mati
+query_hex	Me whai mati pūtake-16 e whā
+query_string	Kāore i katia te aho
+query_escape	Kua ngaro, kei te hē rānei te raupapa escape i te aho
+query_unicode	Kei te hē te raupapa escape Unicode, te takirua surrogate rānei
+query_control	He pūāhua whakahaere kei roto i te aho
+query_expected	Me whai {token}
+oracle_mismatch	Kāore te hua e ōrite ki te tohutoro
+reference	Tohutoro
+run	Whakahaere
+generated	Kua waihangatia a {path} ({bytes} paita, kākano {seed}, ōwehenga pūkete hapa {ratio})
+panel	Ngā tatauranga o prism
+downstream_closed	Kua katia te awa putanga e te hōtaka kaiwhiwhi
+route_scalar	I āta tonoa te pūkaha scalar
+route_simd	I āta tonoa te SIMD
+route_metal	I āta tonoa te Metal
+route_wgpu	I āta tonoa te wgpu/WGSL
+route_small	Kei raro te rahi o te tāuru i te paepae GPU
+route_m5	Ka whakamahia te SIMD i te Apple M5 Pro i te awhe i inea, tae noa ki te 4 GiB
+route_large	Kua eke ki te paepae GPU, ā, e wātea ana he pūmārō tika
+route_cpu	Kāore he GPU ā-pūmārō e tika ana. Kei te whakamahia te SIMD o te CPU.
+route_stdin	Kei te pānui ngā miro mahi CPU i te awa tāuru paerewa
+page_size	Rahi whārangi
+file_bytes	Ngā paita tāuru
+physical_chunks	Ngā poraka ā-tinana
+scan_ms	Wā matawai (ms)
+total_ms	Wā katoa (ms)
+oracle_verified	Kua whakaūngia mā te tohutoro
+oracle_ms	Wā tohutoro (ms)
+bytes_scanned	Ngā paita i matawaitia
+chunks_processed	Ngā poraka i tukatukatia
+tail_residue_bytes	Ngā paita e toe ana ki te mutunga
+clean_quotes	Ngā tohukī kāore i whai tohu escape
+structural_chars	Ngā pūāhua hanganga
+record_newlines	Ngā pūāhua whakamutu pūkete
+records	Ngā pūkete
+unclosed_string_at_eof	Kāore i katia te aho i te mutunga o te kōnae
+trailing_backslash_carry_at_eof	He tohu escape kāore anō kia oti i te mutunga o te kōnae
+backend	Te pūkaha i kōwhiria
+threads_used	Ngā miro mahi i whakamahia
+scan_ms_runs	Te wā o ia matawai (ms)
+scan_ms_min	Wā matawai iti rawa (ms)
+scan_ms_median	Tauwaenga o ngā wā matawai (ms)
+scan_ms_max	Wā matawai nui rawa (ms)
+selection_reason	Te take i kōwhiria ai
+input_source	Pūtake tāuru
+adapter	Pūurutau
+adapter_backend	API o te pūurutau
+adapter_is_software	Pūurutau pūmanawa
+mmap_ms	Wā whakamahere ki te pūmahara (ms)
+sieve_or_kernel_ms	Wā tātari tuatahi, wā pū tātai rānei (ms)
+eval_reduce_ms	Wā arotake me te whakakotahi hua (ms)
+io_write_ms	Wā tuhi putanga (ms)
+matched_records	Ngā pūkete e hāngai ana
+rate_scope	Ka tātaihia ngā pāpātanga i ngā wā mō te tātari tuatahi, te whakahaere i te pū tātai, te arotake me te whakakotahi i ngā hua.
+geometry	Takotoranga tāuru
+na	Kāore e hāngai
+yes	Āe
+no	Kāo
+field_engine	Pūkaha i tonoa
+field_threads	Ngā miro CPU i tonoa
+field_repeat	Ngā karapa i ine ā-wāhia
+field_batch	Tepe puranga GPU (MiB)
+positive_integer	Tāurua he tau tōpū pai.

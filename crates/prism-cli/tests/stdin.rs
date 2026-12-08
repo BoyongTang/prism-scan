@@ -6,6 +6,7 @@ const WINDOW: usize = 8 * 1024 * 1024;
 
 fn pipe(args: &[&str], input: &[u8]) -> Vec<u8> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
+        .env("PRISM_LANG", "en")
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -90,7 +91,8 @@ fn check_downstream_close(stats: bool) {
         time::{Duration, Instant},
     };
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_prism-cli"));
-    cmd.args(["query", r#"raw ~= "{""#, "--threads", "2"]);
+    cmd.env("PRISM_LANG", "en")
+        .args(["query", r#"raw ~= "{""#, "--threads", "2"]);
     if stats {
         cmd.arg("--stats");
     }

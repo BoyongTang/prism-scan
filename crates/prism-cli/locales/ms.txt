@@ -1,0 +1,131 @@
+app	Imbas aliran bait NDJSON mengikut sempadan halaman memori
+datagen	Jana fail dengan saiz yang tepat dan campuran rekod sah serta rosak yang boleh dihasilkan semula.
+scan	Imbas fail yang telah selesai ditulis. Pastikan kandungan dan panjang fail kekal semasa ia dipetakan ke memori.
+query	Tapis rekod NDJSON asal atau hitung agregatnya. Abaikan laluan atau gunakan - untuk membaca input piawai.
+usage	Penggunaan
+commands	Arahan
+options	Pilihan
+arguments	Argumen
+default	Nilai lalai
+values	Nilai yang dibenarkan
+help	Paparkan bantuan
+help_command	Paparkan bantuan untuk sesuatu arahan
+version	Paparkan versi
+lang	Bahasa untuk bantuan dan mesej diagnostik
+languages	Bahasa yang disokong
+path	Fail input. Abaikan laluan atau gunakan - untuk membaca input piawai.
+query_expr	Ungkapan pertanyaan untuk menapis rekod atau menghitung agregat
+output	Laluan destinasi fail NDJSON yang akan dijana
+target_bytes	Saiz output dalam bait atau unit perduaan seperti 64K, 4MiB atau 1GiB
+seed	Nilai benih SplitMix64 dalam perpuluhan atau perenambelasan
+dirty_ratio	Kebarangkalian aksara baris baharu LF muncul tanpa jujukan lepas dalam rentetan bertanda petik
+gpu_threshold	Saiz fail minimum dalam MiB untuk mencuba GPU fizikal (0 untuk semua saiz). Nilai lalai ialah 64 MiB. Apple M5 Pro menggunakan SIMD sehingga 4 GiB.
+chunk_mb	Saiz sasaran blok fizikal dalam MiB
+engine	Enjin pengiraan. Mod auto menggunakan SIMD pada CPU untuk stdin dan memilih perkakasan mengikut saiz fail.
+batch_mb	Had saiz kelompok GPU dalam MiB (lalai Metal 256, wgpu 32)
+stats	Tulis masa, susun atur input dan diagnostik enjin ke stderr
+threads	Bilangan bebenang pekerja CPU. Nilai sifar menggunakan teras yang tersedia.
+repeat	Bilangan imbasan yang diukur masanya pada pemetaan yang sama
+verify_oracle	Semak setiap hasil dengan pelaksanaan skalar rujukan yang bebas
+json	Tulis laporan imbasan dalam format JSON yang boleh dibaca mesin
+error	Ralat
+hint_help	Gunakan --help untuk mendapatkan bantuan.
+unknown_arg	Argumen tidak dikenali: {arg}
+unknown_cmd	Arahan tidak dikenali: {arg}
+required	Argumen wajib tidak diberikan: {arg}
+bad_value	Nilai {value} tidak sah untuk {arg}
+conflict	Argumen bercanggah atau berulang: {arg}
+bad_args	Argumen arahan tidak sah
+bad_lang	Bahasa tidak disokong: {value}
+bad_size	Gunakan integer bukan negatif, dengan akhiran saiz perduaan K, M atau G jika perlu.
+bad_seed	Gunakan benih 64 bit tanpa tanda dalam perpuluhan atau perenambelasan.
+bad_ratio	Gunakan kebarangkalian terhingga antara 0 dengan 1.
+bad_integer	Gunakan integer bukan negatif dalam julat yang dibenarkan.
+stdin_gpu	Enjin GPU memerlukan fail yang dipetakan ke memori. Gunakan auto atau simd untuk stdin.
+invalid_page	Saiz halaman sistem tidak sah
+invalid_chunk	Saiz blok tidak sah untuk grid yang diminta
+size_overflow	Saiz melebihi ruang alamat yang disokong
+threads_error	Bebenang pekerja tidak dapat dikonfigurasi
+metal_missing	Tiada peranti Metal bermemori bersatu yang sesuai
+vulkan_missing	Tiada penyesuai pengiraan wgpu yang sesuai
+backend_error	Enjin pengiraan gagal
+invariant	Semakan dalaman ketekalan data gagal
+io_error	Ralat input/output
+file_missing	Fail atau direktori tidak ditemui
+permission	Kebenaran ditolak
+allocation	Peruntukan memori gagal
+operation_failed	Operasi gagal
+query_error	Ralat pertanyaan pada lajur {column}: {detail}
+query_empty	Pertanyaan kosong
+query_agg	count atau stats(.path) diperlukan
+query_trailing	Input yang tidak dijangka di hujung pertanyaan
+query_complex	Kerumitan pertanyaan melebihi had
+query_op	Pengendali perbandingan diperlukan
+query_type	Pengendali tidak menerima jenis literal ini
+query_field	Nama medan diperlukan
+query_zero	Sifar di hadapan nombor
+query_range	Nombor di luar julat
+query_digit	Digit diperlukan
+query_hex	Empat digit perenambelasan diperlukan
+query_string	Rentetan tidak ditutup
+query_escape	Jujukan lepas dalam rentetan tiada atau tidak sah
+query_unicode	Jujukan lepas Unicode atau pasangan pengganti tidak sah
+query_control	Aksara kawalan dalam rentetan
+query_expected	{token} diperlukan
+oracle_mismatch	Hasil berbeza daripada rujukan
+reference	Rujukan
+run	Larian
+generated	{path} telah dijana ({bytes} bait, benih {seed}, nisbah rekod rosak {ratio})
+panel	Statistik prism
+downstream_closed	Proses penerima telah menutup aliran output
+route_scalar	Enjin skalar diminta secara khusus
+route_simd	SIMD diminta secara khusus
+route_metal	Metal diminta secara khusus
+route_wgpu	wgpu/WGSL diminta secara khusus
+route_small	Saiz input di bawah ambang GPU
+route_m5	Apple M5 Pro menggunakan SIMD dalam julat yang diukur sehingga 4 GiB
+route_large	Ambang GPU dicapai dan perkakasan yang sesuai tersedia
+route_cpu	Tiada GPU fizikal yang sesuai. SIMD pada CPU digunakan.
+route_stdin	Memproses aliran stdin dengan bebenang pekerja CPU
+page_size	Saiz halaman
+file_bytes	Bait input
+physical_chunks	Blok fizikal
+scan_ms	Masa imbasan (ms)
+total_ms	Jumlah masa (ms)
+oracle_verified	Hasil disahkan dengan rujukan
+oracle_ms	Masa rujukan (ms)
+bytes_scanned	Bait yang diimbas
+chunks_processed	Blok yang diproses
+tail_residue_bytes	Baki bait di hujung
+clean_quotes	Tanda petik tanpa aksara lepas
+structural_chars	Aksara struktur
+record_newlines	Pemisah rekod
+records	Rekod
+unclosed_string_at_eof	Rentetan tidak ditutup di akhir fail
+trailing_backslash_carry_at_eof	Aksara lepas tertangguh di akhir fail
+backend	Enjin yang dipilih
+threads_used	Bebenang pekerja yang digunakan
+scan_ms_runs	Masa setiap imbasan (ms)
+scan_ms_min	Masa imbasan minimum (ms)
+scan_ms_median	Median masa imbasan (ms)
+scan_ms_max	Masa imbasan maksimum (ms)
+selection_reason	Sebab pemilihan
+input_source	Sumber input
+adapter	Penyesuai
+adapter_backend	API penyesuai
+adapter_is_software	Penyesuai perisian
+mmap_ms	Masa pemetaan memori (ms)
+sieve_or_kernel_ms	Masa tapisan awal atau kernel (ms)
+eval_reduce_ms	Penilaian dan pengurangan (ms)
+io_write_ms	Masa penulisan (ms)
+matched_records	Rekod yang sepadan
+rate_scope	Kadar dikira daripada masa tapisan awal, pelaksanaan kernel, penilaian dan pengurangan.
+geometry	Susun atur input
+na	Tidak berkenaan
+yes	Ya
+no	Tidak
+field_engine	Enjin yang diminta
+field_threads	Jalur CPU yang diminta
+field_repeat	Imbasan yang diukur
+field_batch	Had kelompok GPU (MiB)
+positive_integer	Masukkan integer positif.

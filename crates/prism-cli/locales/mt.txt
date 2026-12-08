@@ -1,0 +1,131 @@
+app	Skennjar ta’ flussi ta’ bytes NDJSON allinjati mal-paġni tal-memorja
+datagen	Jiġġenera taħlita riproduċibbli ta’ rekords validi u mħassra bid-daqs eżatt speċifikat.
+scan	Jiskennja fajl li l-kitba tiegħu tkun intemmet. Żomm il-kontenut u t-tul tiegħu stabbli waqt li jkun immappjat.
+query	Jiffiltra r-rekords NDJSON oriġinali jew jiġborhom f’riżultati aggregati. Għal stdin, ħalli barra l-mogħdija jew uża -.
+usage	Użu
+commands	Kmandi
+options	Għażliet
+arguments	Argumenti
+default	Valur prestabbilit
+values	Valuri permessi
+help	Uri l-għajnuna
+help_command	Uri l-għajnuna għal kmand
+version	Uri l-verżjoni
+lang	Lingwa għall-għajnuna u d-dijanjostika
+languages	Lingwi disponibbli
+path	Fajl tal-input. Uża - jew ħalli l-mogħdija barra biex taqra minn stdin.
+query_expr	Espressjoni tal-mistoqsija biex tiffiltra jew taggrega r-rekords
+output	Destinazzjoni tal-fajl NDJSON iġġenerat
+target_bytes	Daqs tal-output f’bytes jew f’unitajiet binarji, bħal 64K, 4MiB jew 1GiB
+seed	Żerriegħa għal SplitMix64 f’forma deċimali jew eżadeċimali
+dirty_ratio	Probabbiltà ta’ LF letterali ġewwa sekwenza bejn il-virgoletti
+gpu_threshold	L-iżgħar daqs tal-fajl f’MiB biex tiġi ppruvata GPU fiżika (0 jipprova dejjem). Il-valur prestabbilit huwa 64 MiB. Apple M5 Pro juża SIMD sa 4 GiB.
+chunk_mb	Id-daqs mixtieq ta’ blokka fiżika f’MiB
+engine	Magna tal-kalkolu. auto juża CPU SIMD għal stdin u jagħżel il-hardware skont id-daqs tal-fajl.
+batch_mb	Limitu għal kull lott tal-GPU f’MiB (prestabbilit 256 għal Metal, 32 għal wgpu)
+stats	Ikteb il-ħinijiet, it-tqassim tal-input u d-dijanjostika tal-magna fuq stderr
+threads	Għadd ta’ threads tax-xogħol tas-CPU. Żero juża l-qlub disponibbli.
+repeat	Għadd ta’ skans imkejla fuq l-istess immappjar
+verify_oracle	Iċċekkja kull riżultat mal-implimentazzjoni skalari indipendenti
+json	Ikteb rapport tal-iskan f’JSON li jista’ jinqara minn magna
+error	Żball
+hint_help	Għall-għajnuna, uża --help.
+unknown_arg	Argument mhux magħruf: {arg}
+unknown_cmd	Kmand mhux magħruf: {arg}
+required	Argument meħtieġ nieqes: {arg}
+bad_value	Valur mhux validu {value} għal {arg}
+conflict	Argument inkompatibbli jew ripetut: {arg}
+bad_args	Argumenti tal-kmand mhux validi
+bad_lang	Lingwa mhux appoġġjata: {value}
+bad_size	Uża numru sħiħ mhux negattiv, b’suffiss binarju fakultattiv K, M jew G.
+bad_seed	Uża żerriegħa ta’ 64 bit mingħajr sinjal f’forma deċimali jew eżadeċimali.
+bad_ratio	Agħti probabbiltà finita bejn 0 u 1.
+bad_integer	Uża numru sħiħ mhux negattiv fil-medda permessa.
+stdin_gpu	Il-magni GPU jeħtieġu fajl immappjat. Għal stdin uża auto jew simd.
+invalid_page	Daqs mhux validu tal-paġna tas-sistema
+invalid_chunk	Daqs mhux validu tal-blokka għall-gradilja mitluba
+size_overflow	Id-daqs jaqbeż l-ispazju ta’ indirizzi appoġġjat
+threads_error	Ma setgħux jiġu kkonfigurati t-threads tax-xogħol
+metal_missing	M’hemmx apparat Metal adattat b’memorja unifikata
+vulkan_missing	M’hemmx adapter adattat għal kalkolu b’wgpu
+backend_error	Ħsara fil-magna tal-kalkolu
+invariant	Il-kontroll intern tal-konsistenza tad-data falla
+io_error	Żball fl-input jew l-output
+file_missing	Il-fajl jew id-direttorju ma nstabx
+permission	L-aċċess ġie miċħud
+allocation	L-allokazzjoni tal-memorja falliet
+operation_failed	L-operazzjoni falliet
+query_error	Żball fil-mistoqsija fil-kolonna {column}: {detail}
+query_empty	Mistoqsija vojta
+query_agg	Mistenni count jew stats(.path)
+query_trailing	Input mhux mistenni fl-aħħar
+query_complex	Inqabeż il-limitu ta’ kumplessità tal-mistoqsija
+query_op	Mistenni operatur ta’ tqabbil
+query_type	L-operatur ma jaċċettax dan it-tip ta’ valur letterali
+query_field	Mistenni isem ta’ qasam
+query_zero	Żero żejjed fil-bidu ta’ numru
+query_range	Numru barra mill-medda
+query_digit	Mistennija ċifra
+query_hex	Mistennija erba’ ċifri eżadeċimali
+query_string	Sekwenza ta’ karattri mhux magħluqa
+query_escape	Sekwenza ta’ ħarba nieqsa jew mhux valida
+query_unicode	Sekwenza ta’ ħarba Unicode jew par surrogat mhux validu
+query_control	Karattru ta’ kontroll fis-sekwenza
+query_expected	Mistenni {token}
+oracle_mismatch	ir-riżultat ma jaqbilx mar-referenza
+reference	Referenza
+run	Eżekuzzjoni
+generated	Inħoloq {path} ({bytes} byte, żerriegħa {seed}, proporzjon ta’ rekords imħassra {ratio})
+panel	Statistika ta’ prism
+downstream_closed	Ir-riċevitur għalaq il-fluss tal-output
+route_scalar	Intgħażlet espliċitament il-magna skalari
+route_simd	Intgħażel SIMD espliċitament
+route_metal	Intgħażel Metal espliċitament
+route_wgpu	Intgħażel wgpu/WGSL espliċitament
+route_small	L-input huwa taħt il-limitu minimu għall-GPU
+route_m5	Apple M5 Pro juża SIMD fil-medda mkejla sa 4 GiB
+route_large	Intlaħaq il-limitu tal-GPU u hemm hardware adattat
+route_cpu	M’hemmx GPU fiżika adattata, qed jintuża CPU SIMD
+route_stdin	Ipproċessar tal-fluss stdin bit-threads tas-CPU
+page_size	Daqs tal-paġna
+file_bytes	Bytes tal-input
+physical_chunks	Blokki fiżiċi
+scan_ms	Ħin tal-iskan (ms)
+total_ms	Ħin totali (ms)
+oracle_verified	Ir-referenza ġiet ivverifikata
+oracle_ms	Ħin tar-referenza (ms)
+bytes_scanned	Bytes skennjati
+chunks_processed	Blokki pproċessati
+tail_residue_bytes	Bytes li fadal fl-aħħar
+clean_quotes	Virgoletti mingħajr sekwenza ta’ ħarba
+structural_chars	Karattri strutturali
+record_newlines	Terminaturi tar-rekords
+records	Rekords
+unclosed_string_at_eof	Sekwenza ta’ karattri mhux magħluqa fi tmiem il-fajl
+trailing_backslash_carry_at_eof	Ħarba pendenti fi tmiem il-fajl
+backend	Magna magħżula
+threads_used	Threads użati
+scan_ms_runs	Ħinijiet tal-iskans individwali (ms)
+scan_ms_min	L-iqsar ħin tal-iskan (ms)
+scan_ms_median	Medjan tal-ħin tal-iskan (ms)
+scan_ms_max	L-itwal ħin tal-iskan (ms)
+selection_reason	Raġuni għall-għażla
+input_source	Sors tal-input
+adapter	Adapter
+adapter_backend	API tal-adapter
+adapter_is_software	Adapter tas-software
+mmap_ms	Ħin tal-immappjar (ms)
+sieve_or_kernel_ms	Ħin tal-prefiltru jew tal-kernel (ms)
+eval_reduce_ms	Evalwazzjoni u riduzzjoni (ms)
+io_write_ms	Ħin tal-output (ms)
+matched_records	Rekords li qablu
+rate_scope	Ir-rati jużaw il-ħinijiet tal-prefiltru, tal-kernel, tal-evalwazzjoni u tar-riduzzjoni.
+geometry	Tqassim tal-input
+na	Ma japplikax
+yes	Iva
+no	Le
+field_engine	Magna mitluba
+field_threads	Threads tas-CPU mitluba
+field_repeat	Skans li tkejjel il-ħin tagħhom
+field_batch	Limitu tal-lott tal-GPU (MiB)
+positive_integer	Daħħal numru sħiħ pożittiv.

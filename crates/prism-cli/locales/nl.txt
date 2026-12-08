@@ -1,0 +1,131 @@
+app	Paginauitgelijnde scan van NDJSON-bytestromen
+datagen	Genereer een reproduceerbaar mengsel van geldige en afwijkende records met een exacte bestandsgrootte.
+scan	Scan een voltooid bestand. Houd inhoud en lengte gelijk zolang het in het geheugen is afgebeeld.
+query	Filter of aggregeer NDJSON-records. Laat het pad weg of gebruik - voor standaardinvoer.
+usage	Gebruik
+commands	Opdrachten
+options	Opties
+arguments	Argumenten
+default	Standaardwaarde
+values	Toegestane waarden
+help	Help weergeven
+help_command	Help voor een opdracht weergeven
+version	Versie weergeven
+lang	Taal voor help en diagnostiek
+languages	Ondersteunde talen
+path	Invoerbestand. Gebruik - of laat het pad weg voor standaardinvoer.
+query_expr	Query-expressie om records te filteren of te aggregeren
+output	Doelbestand voor de gegenereerde NDJSON
+target_bytes	Uitvoergrootte in bytes of binaire eenheden zoals 64K, 4MiB of 1GiB
+seed	Decimale of hexadecimale startwaarde voor SplitMix64
+dirty_ratio	Kans op een onbeschermde LF binnen een tekenreeks tussen aanhalingstekens
+gpu_threshold	Minimale bestandsgrootte in MiB om een GPU te proberen. 0 probeert altijd. Standaard 64 MiB. Apple M5 Pro gebruikt SIMD tot en met 4 GiB.
+chunk_mb	Gewenste fysieke blokgrootte in MiB
+engine	Rekenbackend. auto gebruikt CPU SIMD voor standaardinvoer en kiest hardware op bestandsgrootte.
+batch_mb	GPU-batchlimiet in MiB (standaard 256 voor Metal, 32 voor wgpu)
+stats	Schrijf tijden, invoerindeling en backenddiagnostiek naar stderr
+threads	CPU-werkthreads. Nul gebruikt de beschikbare kernen.
+repeat	Aantal tijdmetingen op dezelfde geheugentoewijzing
+verify_oracle	Vergelijk elk resultaat met de onafhankelijke scalaire referentie
+json	Schrijf een machineleesbaar scanrapport in JSON
+error	Fout
+hint_help	Gebruik --help voor hulp.
+unknown_arg	Onbekend argument: {arg}
+unknown_cmd	Onbekende opdracht: {arg}
+required	Verplicht argument ontbreekt: {arg}
+bad_value	Ongeldige waarde {value} voor {arg}
+conflict	Tegenstrijdig of herhaald argument: {arg}
+bad_args	Ongeldige opdrachtargumenten
+bad_lang	Niet-ondersteunde taal: {value}
+bad_size	Geef een niet-negatief geheel getal, eventueel met binaire eenheid K, M of G.
+bad_seed	Geef een decimale of hexadecimale 64-bits startwaarde zonder teken.
+bad_ratio	Geef een eindige kans tussen 0 en 1.
+bad_integer	Geef een niet-negatief geheel getal binnen het toegestane bereik.
+stdin_gpu	GPU-engines vereisen een geheugenafbeelding van een bestand. Gebruik auto of simd voor standaardinvoer.
+invalid_page	Ongeldige systeempaginagrootte
+invalid_chunk	Ongeldige blokgrootte voor het gekozen raster
+size_overflow	Grootte overschrijdt de ondersteunde adresruimte
+threads_error	Instellen van werkthreads mislukt
+metal_missing	Geen geschikt Metal-apparaat met gedeeld geheugen
+vulkan_missing	Geen geschikte wgpu-rekenadapter
+backend_error	Fout in rekenbackend
+invariant	Interne controle op gegevensconsistentie mislukt
+io_error	In-/uitvoerfout
+file_missing	Bestand of map niet gevonden
+permission	Toegang geweigerd
+allocation	Geheugentoewijzing mislukt
+operation_failed	Bewerking mislukt
+query_error	Queryfout in kolom {column}: {detail}
+query_empty	Lege query
+query_agg	count of stats(.path) verwacht
+query_trailing	Onverwachte invoer aan het einde
+query_complex	De query is te complex
+query_op	Vergelijkingsoperator verwacht
+query_type	Operator accepteert dit type literal niet
+query_field	Veldnaam verwacht
+query_zero	Voorloopnul in getal
+query_range	Getal buiten bereik
+query_digit	Cijfer verwacht
+query_hex	Vier hexadecimale cijfers verwacht
+query_string	Niet-afgesloten tekenreeks
+query_escape	Ontbrekende of ongeldige escape in tekenreeks
+query_unicode	Ongeldige Unicode-escape of ongeldig surrogaatpaar
+query_control	Besturingsteken in tekenreeks
+query_expected	{token} verwacht
+oracle_mismatch	Resultaat verschilt van de scalaire referentie
+reference	Referentie
+run	Uitvoering
+generated	{path} gegenereerd ({bytes} bytes, startwaarde {seed}, aandeel afwijkende records {ratio})
+panel	prism-statistieken
+downstream_closed	Uitvoer gesloten door de ontvanger
+route_scalar	Scalaire motor expliciet gekozen
+route_simd	SIMD expliciet gekozen
+route_metal	Metal expliciet gekozen
+route_wgpu	wgpu/WGSL expliciet gekozen
+route_small	Invoer kleiner dan de GPU-drempel
+route_m5	Apple M5 Pro gebruikt SIMD tot de gemeten grens van 4 GiB
+route_large	GPU-drempel bereikt met geschikte hardware
+route_cpu	Geen geschikte GPU. CPU SIMD wordt gebruikt
+route_stdin	Standaardinvoer wordt verwerkt met CPU-werkthreads
+page_size	Paginagrootte
+file_bytes	Invoerbytes
+physical_chunks	Fysieke blokken
+scan_ms	Scantijd (ms)
+total_ms	Totale tijd (ms)
+oracle_verified	Referentie gecontroleerd
+oracle_ms	Referentietijd (ms)
+bytes_scanned	Gescande bytes
+chunks_processed	Verwerkte blokken
+tail_residue_bytes	Resterende bytes
+clean_quotes	Niet-geëscapete aanhalingstekens
+structural_chars	Structuurtekens
+record_newlines	Recordafsluitingen
+records	Records
+unclosed_string_at_eof	Niet-afgesloten tekenreeks aan bestandseinde
+trailing_backslash_carry_at_eof	Onvolledige escape aan bestandseinde
+backend	Gekozen backend
+threads_used	Gebruikte werkthreads
+scan_ms_runs	Scantijden per uitvoering (ms)
+scan_ms_min	Kortste scantijd (ms)
+scan_ms_median	Mediane scantijd (ms)
+scan_ms_max	Langste scantijd (ms)
+selection_reason	Reden voor de keuze
+input_source	Invoerbron
+adapter	Adapter
+adapter_backend	Adapter-API
+adapter_is_software	Softwareadapter
+mmap_ms	Tijd voor geheugentoewijzing (ms)
+sieve_or_kernel_ms	Tijd voor voorfilter of kernel (ms)
+eval_reduce_ms	Evaluatie en reductie (ms)
+io_write_ms	Uitvoertijd (ms)
+matched_records	Overeenkomende records
+rate_scope	Snelheden zijn gebaseerd op de tijd voor voorfilter, kernel, evaluatie en reductie.
+geometry	Invoerindeling
+na	Niet van toepassing
+yes	Ja
+no	Nee
+field_engine	Gevraagde engine
+field_threads	Gevraagde CPU-threads
+field_repeat	Getimede scans
+field_batch	Limiet voor GPU-batches (MiB)
+positive_integer	Voer een positief geheel getal in.

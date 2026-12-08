@@ -1,0 +1,131 @@
+app	Scansione di flussi di byte NDJSON con allineamento alle pagine di memoria
+datagen	Genera un file di dimensione esatta con una combinazione riproducibile di record validi e malformati.
+scan	Analizza un file la cui scrittura è terminata. Contenuto e dimensione devono restare invariati durante la mappatura in memoria.
+query	Filtra i record NDJSON originali o li aggrega. Omettere il percorso o specificare - per leggere dallo standard input.
+usage	Uso
+commands	Comandi
+options	Opzioni
+arguments	Argomenti
+default	Valore predefinito
+values	Valori ammessi
+help	Mostra la guida
+help_command	Mostra la guida di un comando
+version	Mostra la versione
+lang	Lingua della guida e dei messaggi diagnostici
+languages	Lingue supportate
+path	File di ingresso. Omettere il percorso o specificare - per leggere dallo standard input.
+query_expr	Espressione di interrogazione per filtrare o aggregare i record
+output	Percorso di destinazione del file NDJSON da generare
+target_bytes	Dimensione dell’output in byte o in unità binarie, ad esempio 64K, 4MiB o 1GiB
+seed	Seme di SplitMix64 in formato decimale o esadecimale
+dirty_ratio	Probabilità di un ritorno a capo LF senza escape in una stringa tra virgolette
+gpu_threshold	Dimensione minima del file in MiB per tentare l’uso di una GPU fisica (0 per qualsiasi dimensione). Valore predefinito di 64 MiB. Su Apple M5 Pro si usa SIMD fino a 4 GiB inclusi.
+chunk_mb	Dimensione obiettivo dei blocchi fisici in MiB
+engine	Motore di calcolo. In modalità auto si usa il SIMD della CPU per lo standard input e si sceglie l’hardware in base alla dimensione del file.
+batch_mb	Dimensione massima del lotto GPU in MiB (valore predefinito di 256 per Metal e 32 per wgpu)
+stats	Scrive tempi, disposizione dei dati in ingresso e diagnostica del motore su stderr
+threads	Thread di lavoro della CPU. Zero usa i core disponibili.
+repeat	Numero di scansioni cronometrate sulla stessa mappatura
+verify_oracle	Verifica ogni risultato con l’implementazione scalare di riferimento indipendente
+json	Scrive un rapporto di scansione in JSON leggibile da software
+error	Errore
+hint_help	Per la guida, usare --help.
+unknown_arg	Argomento sconosciuto: {arg}
+unknown_cmd	Comando sconosciuto: {arg}
+required	Argomento obbligatorio mancante: {arg}
+bad_value	Valore {value} non valido per {arg}
+conflict	Argomento incompatibile o ripetuto: {arg}
+bad_args	Argomenti del comando non validi
+bad_lang	Lingua non supportata: {value}
+bad_size	Usare un intero non negativo, eventualmente seguito dal suffisso binario K, M o G.
+bad_seed	Usare un seme intero a 64 bit senza segno in formato decimale o esadecimale.
+bad_ratio	Usare una probabilità finita compresa tra 0 e 1.
+bad_integer	Usare un intero non negativo nell’intervallo ammesso.
+stdin_gpu	I motori GPU richiedono un file mappato in memoria. Usare auto o simd per lo standard input.
+invalid_page	Dimensione della pagina di sistema non valida
+invalid_chunk	Dimensione del blocco non valida per la griglia richiesta
+size_overflow	La dimensione supera lo spazio di indirizzamento supportato
+threads_error	Impossibile configurare i thread di lavoro
+metal_missing	Nessun dispositivo Metal idoneo con memoria unificata
+vulkan_missing	Nessun adattatore di calcolo wgpu idoneo
+backend_error	Errore del motore di calcolo
+invariant	Verifica interna della coerenza dei dati non riuscita
+io_error	Errore di ingresso/uscita
+file_missing	File o directory inesistente
+permission	Permesso negato
+allocation	Allocazione di memoria non riuscita
+operation_failed	Operazione non riuscita
+query_error	Errore nella query alla colonna {column}: {detail}
+query_empty	Query vuota
+query_agg	Previsto count o stats(.path)
+query_trailing	Dati inattesi alla fine della query
+query_complex	Superato il limite di complessità della query
+query_op	Previsto un operatore di confronto
+query_type	L’operatore non accetta questo tipo di letterale
+query_field	Previsto un nome di campo
+query_zero	Zero iniziale in un numero
+query_range	Numero fuori intervallo
+query_digit	Prevista una cifra
+query_hex	Previste quattro cifre esadecimali
+query_string	Stringa non terminata
+query_escape	Sequenza di escape nella stringa assente o non valida
+query_unicode	Escape Unicode o coppia di surrogati non valida
+query_control	Carattere di controllo nella stringa
+query_expected	Previsto {token}
+oracle_mismatch	Il risultato differisce dal riferimento
+reference	Riferimento
+run	Esecuzione
+generated	Generato {path} ({bytes} byte, seme {seed}, proporzione di record malformati {ratio})
+panel	Statistiche di prism
+downstream_closed	Il processo destinatario ha chiuso il flusso di uscita
+route_scalar	Motore scalare richiesto esplicitamente
+route_simd	SIMD richiesto esplicitamente
+route_metal	Metal richiesto esplicitamente
+route_wgpu	wgpu/WGSL richiesto esplicitamente
+route_small	Ingresso sotto la soglia GPU
+route_m5	Su Apple M5 Pro si usa SIMD nell’intervallo misurato fino a 4 GiB
+route_large	Soglia GPU raggiunta e hardware idoneo disponibile
+route_cpu	Nessuna GPU fisica idonea. Verrà usato il SIMD della CPU.
+route_stdin	Lettura in streaming dallo standard input con thread della CPU
+page_size	Dimensione della pagina
+file_bytes	Byte in ingresso
+physical_chunks	Blocchi fisici
+scan_ms	Tempo di scansione (ms)
+total_ms	Tempo totale (ms)
+oracle_verified	Risultato verificato con il riferimento
+oracle_ms	Tempo del riferimento (ms)
+bytes_scanned	Byte analizzati
+chunks_processed	Blocchi elaborati
+tail_residue_bytes	Byte residui in coda
+clean_quotes	Virgolette senza escape
+structural_chars	Caratteri strutturali
+record_newlines	Separatori di record
+records	Record
+unclosed_string_at_eof	Stringa non terminata a fine file
+trailing_backslash_carry_at_eof	Escape in sospeso a fine file
+backend	Motore selezionato
+threads_used	Thread utilizzati
+scan_ms_runs	Tempi delle singole scansioni (ms)
+scan_ms_min	Tempo minimo di scansione (ms)
+scan_ms_median	Mediana dei tempi di scansione (ms)
+scan_ms_max	Tempo massimo di scansione (ms)
+selection_reason	Motivo della scelta
+input_source	Origine dei dati
+adapter	Adattatore
+adapter_backend	API dell’adattatore
+adapter_is_software	Adattatore software
+mmap_ms	Tempo di mappatura in memoria (ms)
+sieve_or_kernel_ms	Tempo del prefiltro o del kernel (ms)
+eval_reduce_ms	Valutazione e riduzione (ms)
+io_write_ms	Tempo di scrittura (ms)
+matched_records	Record corrispondenti
+rate_scope	Le velocità sono calcolate sui tempi di prefiltraggio, esecuzione del kernel, valutazione e riduzione.
+geometry	Disposizione dei dati in ingresso
+na	Non applicabile
+yes	Sì
+no	No
+field_engine	Motore richiesto
+field_threads	Thread CPU richiesti
+field_repeat	Scansioni cronometrate
+field_batch	Limite del lotto GPU (MiB)
+positive_integer	Inserire un numero intero positivo.

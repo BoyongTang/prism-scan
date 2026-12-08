@@ -1,0 +1,131 @@
+app	Mälulehekülgedele joondatud NDJSON-baidivoogude skannimine
+datagen	Loob täpselt määratud mahuga korratava segu korrektsetest ja vigastest kirjetest.
+scan	Skannib valmis faili. Hoidke faili sisu ja pikkus mällu kaardistamise ajal muutumatuna.
+query	Filtreerib NDJSON-i algkirjeid või arvutab koondandmeid. stdin-i jaoks jätke tee ära või kasutage märki -.
+usage	Kasutus
+commands	Käsud
+options	Valikud
+arguments	Argumendid
+default	Vaikimisi
+values	Lubatud väärtused
+help	Näita abi
+help_command	Näita käsu abi
+version	Näita versiooni
+lang	Abi ja diagnostika keel
+languages	Toetatud keeled
+path	Sisendfail. stdin-i lugemiseks kasutage märki - või jätke tee ära.
+query_expr	Päringuavaldis kirjete filtreerimiseks või koondamiseks
+output	Loodava NDJSON-faili asukoht
+target_bytes	Väljundi maht baitides või kahendühikutes, nt 64K, 4MiB või 1GiB
+seed	SplitMix64 algväärtus kümnend- või kuueteistkümnendsüsteemis
+dirty_ratio	Varjestamata reavahetuse LF tõenäosus jutumärkidega sõnes
+gpu_threshold	Riistvaralise GPU proovimise failimahu lävi MiB-des (0 proovib alati). Vaikimisi 64 MiB. Apple M5 Pro kasutab kuni 4 GiB-ni SIMD-d.
+chunk_mb	Füüsilise ploki sihtmaht MiB-des
+engine	Arvutusmootor. auto loeb stdin-i CPU SIMD abil ja valib failide töötleja suuruse järgi.
+batch_mb	GPU partii mahupiirang MiB-des (vaikimisi Metal 256, wgpu 32)
+stats	Kirjuta ajad, sisendi paigutus ja mootori diagnostika stderr-i
+threads	CPU töölõimede arv. Null kasutab saadaolevaid tuumi.
+repeat	Mõõdetavate skannimiste arv ühe mälukaardistuse kohta
+verify_oracle	Võrdle kõiki tulemusi sõltumatu skalaarse teostusega
+json	Väljasta masinloetav skannimisaruanne JSON-ina
+error	Viga
+hint_help	Abi saab võtmega --help.
+unknown_arg	Tundmatu argument: {arg}
+unknown_cmd	Tundmatu käsk: {arg}
+required	Puudub kohustuslik argument: {arg}
+bad_value	Argumendi {arg} väärtus {value} on vigane
+conflict	Vastuoluline või korduv argument: {arg}
+bad_args	Vigased käsu argumendid
+bad_lang	Toetamata keel: {value}
+bad_size	Kasutage mittenegatiivset täisarvu. Vajadusel lisage kahendühiku tähis K, M või G.
+bad_seed	Kasutage märgita 64-bitist algväärtust kümnend- või kuueteistkümnendsüsteemis.
+bad_ratio	Sisestage lõplik tõenäosus vahemikus 0 kuni 1.
+bad_integer	Sisestage lubatud vahemikku jääv mittenegatiivne täisarv.
+stdin_gpu	GPU vajab mällu kaardistatud faili. stdin-i jaoks kasutage auto või simd.
+invalid_page	Vigane süsteemi leheküljesuurus
+invalid_chunk	Vigane plokisuurus valitud ruudustiku jaoks
+size_overflow	Suurus ületab toetatud aadressiruumi
+threads_error	Töölõimede seadistamine nurjus
+metal_missing	Sobiv ühismäluga Metal-seade puudub
+vulkan_missing	Sobiv wgpu arvutusadapter puudub
+backend_error	Arvutusmootori tõrge
+invariant	Andmete sisemine kooskõlakontroll nurjus
+io_error	Sisend-/väljundviga
+file_missing	Faili või kataloogi ei leitud
+permission	Juurdepääs keelatud
+allocation	Mälu eraldamine nurjus
+operation_failed	Toiming nurjus
+query_error	Päringuviga veerus {column}: {detail}
+query_empty	Tühi päring
+query_agg	Oodati count või stats(.path)
+query_trailing	Ootamatu sisend lõpus
+query_complex	Päringu keerukuse piir ületatud
+query_op	Oodati võrdlustehet
+query_type	Tehe ei toeta seda literaalitüüpi
+query_field	Oodati välja nime
+query_zero	Arvu alguses on liigne null
+query_range	Arv on väljaspool lubatud vahemikku
+query_digit	Oodati numbrimärki
+query_hex	Oodati nelja kuueteistkümnendsüsteemi numbrimärki
+query_string	Lõpetamata sõne
+query_escape	Sõnes puudub varjestus või on see vigane
+query_unicode	Vigane Unicode’i varjestus või surrogaatpaar
+query_control	Juhtmärk sõnes
+query_expected	Oodati {token}
+oracle_mismatch	tulemus erineb võrdlustulemusest
+reference	Võrdlustulemus
+run	Käivitus
+generated	Loodud {path} ({bytes} baiti, algväärtus {seed}, vigaste kirjete osakaal {ratio})
+panel	prismi statistika
+downstream_closed	Väljundit lugev protsess sulges voo
+route_scalar	Skalaarne mootor valitud käsitsi
+route_simd	SIMD valitud käsitsi
+route_metal	Metal valitud käsitsi
+route_wgpu	wgpu/WGSL valitud käsitsi
+route_small	Sisend jääb alla GPU läve
+route_m5	Apple M5 Pro kasutab mõõdetud vahemikus kuni 4 GiB-ni SIMD-d
+route_large	GPU lävi saavutatud ja sobiv riistvara olemas
+route_cpu	Sobiv riistvaraline GPU puudub, kasutatakse CPU SIMD-d
+route_stdin	stdin-i vootöötlus CPU töölõimedega
+page_size	Lehekülje suurus
+file_bytes	Sisendibaidid
+physical_chunks	Füüsilised plokid
+scan_ms	Skannimisaeg (ms)
+total_ms	Koguaeg (ms)
+oracle_verified	Võrdlustulemus kontrollitud
+oracle_ms	Võrdlusteostuse aeg (ms)
+bytes_scanned	Skannitud baidid
+chunks_processed	Töödeldud plokid
+tail_residue_bytes	Lõpuosa baidid
+clean_quotes	Varjestamata jutumärgid
+structural_chars	Struktuurimärgid
+record_newlines	Kirjelõpud
+records	Kirjed
+unclosed_string_at_eof	Sulgemata sõne faili lõpus
+trailing_backslash_carry_at_eof	Lõpetamata varjestus faili lõpus
+backend	Valitud mootor
+threads_used	Kasutatud töölõimed
+scan_ms_runs	Skannimiste ajad (ms)
+scan_ms_min	Lühim skannimisaeg (ms)
+scan_ms_median	Skannimisaja mediaan (ms)
+scan_ms_max	Pikim skannimisaeg (ms)
+selection_reason	Valiku põhjus
+input_source	Sisendi allikas
+adapter	Adapter
+adapter_backend	Adapteri API
+adapter_is_software	Tarkvaraline adapter
+mmap_ms	Kaardistamisaeg (ms)
+sieve_or_kernel_ms	Eelfiltri või tuuma aeg (ms)
+eval_reduce_ms	Hindamine ja taandamine (ms)
+io_write_ms	Väljundiaeg (ms)
+matched_records	Sobivad kirjed
+rate_scope	Kiirus arvutatakse eelfiltri, tuuma, hindamise ja taandamise aegadest.
+geometry	Sisendi paigutus
+na	Ei kohaldu
+yes	Jah
+no	Ei
+field_engine	Soovitud mootor
+field_threads	Soovitud CPU lõimed
+field_repeat	Ajastatud läbimised
+field_batch	GPU partii piir (MiB)
+positive_integer	Sisestage positiivne täisarv.

@@ -1,0 +1,131 @@
+app	Pemindaian aliran byte NDJSON dengan blok yang sejajar dengan halaman memori
+datagen	Buat berkas berukuran tepat dengan campuran rekaman valid dan cacat yang dapat direproduksi.
+scan	Pindai berkas yang sudah selesai ditulis. Jaga agar isi dan panjangnya tetap selama berkas dipetakan ke memori.
+query	Saring rekaman NDJSON asli atau hitung agregatnya. Kosongkan jalur atau gunakan - untuk membaca dari stdin.
+usage	Penggunaan
+commands	Perintah
+options	Opsi
+arguments	Argumen
+default	Nilai bawaan
+values	Nilai yang diizinkan
+help	Tampilkan bantuan
+help_command	Tampilkan bantuan untuk suatu perintah
+version	Tampilkan versi
+lang	Bahasa untuk bantuan dan pesan diagnostik
+languages	Bahasa yang didukung
+path	Berkas masukan. Kosongkan jalur atau gunakan - untuk membaca dari stdin.
+query_expr	Ekspresi kueri untuk menyaring atau mengagregasi rekaman
+output	Jalur tujuan berkas NDJSON yang akan dibuat
+target_bytes	Ukuran keluaran dalam byte atau satuan biner, misalnya 64K, 4MiB, atau 1GiB
+seed	Nilai awal SplitMix64 dalam desimal atau heksadesimal
+dirty_ratio	Peluang munculnya karakter ganti baris LF tanpa escape di dalam string yang diapit tanda petik
+gpu_threshold	Ukuran berkas minimum dalam MiB untuk mencoba GPU fisik (0 untuk semua ukuran). Nilai bawaan 64 MiB. Apple M5 Pro memakai SIMD hingga 4 GiB.
+chunk_mb	Ukuran sasaran blok fisik dalam MiB
+engine	Mesin komputasi. Mode auto memakai SIMD pada CPU untuk stdin dan memilih perangkat keras sesuai ukuran berkas.
+batch_mb	Batas ukuran batch GPU dalam MiB (bawaan Metal 256, wgpu 32)
+stats	Tulis waktu, tata letak masukan, dan pesan diagnostik mesin ke stderr
+threads	Jumlah thread pekerja CPU. Nilai nol memakai inti yang tersedia.
+repeat	Jumlah pemindaian yang diukur waktunya pada pemetaan yang sama
+verify_oracle	Periksa setiap hasil terhadap implementasi skalar acuan yang independen
+json	Tulis laporan pemindaian dalam format JSON yang dapat dibaca mesin
+error	Galat
+hint_help	Gunakan --help untuk melihat bantuan.
+unknown_arg	Argumen tidak dikenal: {arg}
+unknown_cmd	Perintah tidak dikenal: {arg}
+required	Argumen wajib belum diberikan: {arg}
+bad_value	Nilai {value} tidak valid untuk {arg}
+conflict	Argumen bertentangan atau berulang: {arg}
+bad_args	Argumen perintah tidak valid
+bad_lang	Bahasa tidak didukung: {value}
+bad_size	Gunakan bilangan bulat nonnegatif, dengan akhiran ukuran biner K, M, atau G jika diperlukan.
+bad_seed	Gunakan nilai awal 64 bit tak bertanda dalam desimal atau heksadesimal.
+bad_ratio	Gunakan nilai peluang berhingga antara 0 dan 1.
+bad_integer	Gunakan bilangan bulat nonnegatif dalam rentang yang diizinkan.
+stdin_gpu	Mesin GPU memerlukan berkas yang dipetakan ke memori. Gunakan auto atau simd untuk stdin.
+invalid_page	Ukuran halaman sistem tidak valid
+invalid_chunk	Ukuran blok tidak valid untuk kisi yang diminta
+size_overflow	Ukuran melebihi ruang alamat yang didukung
+threads_error	Thread pekerja tidak dapat dikonfigurasi
+metal_missing	Perangkat Metal dengan memori terpadu yang sesuai tidak ditemukan
+vulkan_missing	Adaptor komputasi wgpu yang sesuai tidak ditemukan
+backend_error	Mesin komputasi gagal
+invariant	Pemeriksaan internal konsistensi data gagal
+io_error	Galat masukan/keluaran
+file_missing	Berkas atau direktori tidak ditemukan
+permission	Izin ditolak
+allocation	Alokasi memori gagal
+operation_failed	Operasi gagal
+query_error	Galat kueri pada kolom {column}: {detail}
+query_empty	Kueri kosong
+query_agg	Diharapkan count atau stats(.path)
+query_trailing	Masukan tak terduga di akhir kueri
+query_complex	Kueri melebihi batas kompleksitas
+query_op	Diharapkan operator perbandingan
+query_type	Operator tidak menerima tipe literal ini
+query_field	Diharapkan nama bidang
+query_zero	Angka nol di awal bilangan
+query_range	Bilangan di luar rentang
+query_digit	Diharapkan satu digit
+query_hex	Diharapkan empat digit heksadesimal
+query_string	String belum ditutup
+query_escape	Urutan escape dalam string tidak ada atau tidak valid
+query_unicode	Escape Unicode atau pasangan pengganti tidak valid
+query_control	Karakter kontrol di dalam string
+query_expected	Diharapkan {token}
+oracle_mismatch	Hasil berbeda dari acuan
+reference	Acuan
+run	Eksekusi
+generated	{path} telah dibuat ({bytes} byte, nilai awal {seed}, rasio rekaman cacat {ratio})
+panel	Statistik prism
+downstream_closed	Penerima telah menutup aliran keluaran
+route_scalar	Mesin skalar dipilih secara eksplisit
+route_simd	SIMD dipilih secara eksplisit
+route_metal	Metal dipilih secara eksplisit
+route_wgpu	wgpu/WGSL dipilih secara eksplisit
+route_small	Ukuran masukan di bawah ambang GPU
+route_m5	Apple M5 Pro memakai SIMD dalam rentang terukur hingga 4 GiB
+route_large	Ambang GPU tercapai dan perangkat keras yang sesuai tersedia
+route_cpu	GPU fisik yang sesuai tidak tersedia. SIMD pada CPU digunakan.
+route_stdin	stdin dibaca secara mengalir dengan thread pekerja CPU
+page_size	Ukuran halaman
+file_bytes	Byte masukan
+physical_chunks	Blok fisik
+scan_ms	Waktu pemindaian (ms)
+total_ms	Waktu total (ms)
+oracle_verified	Hasil terverifikasi dengan acuan
+oracle_ms	Waktu pemrosesan acuan (ms)
+bytes_scanned	Byte yang dipindai
+chunks_processed	Blok yang diproses
+tail_residue_bytes	Byte sisa di akhir
+clean_quotes	Tanda petik tanpa escape
+structural_chars	Karakter struktural
+record_newlines	Pemisah rekaman
+records	Rekaman
+unclosed_string_at_eof	String belum ditutup pada akhir berkas
+trailing_backslash_carry_at_eof	Escape tertunda pada akhir berkas
+backend	Mesin terpilih
+threads_used	Thread pekerja yang digunakan
+scan_ms_runs	Waktu tiap pemindaian (ms)
+scan_ms_min	Waktu pemindaian minimum (ms)
+scan_ms_median	Median waktu pemindaian (ms)
+scan_ms_max	Waktu pemindaian maksimum (ms)
+selection_reason	Alasan pemilihan
+input_source	Sumber masukan
+adapter	Adaptor
+adapter_backend	API adaptor
+adapter_is_software	Adaptor perangkat lunak
+mmap_ms	Waktu pemetaan memori (ms)
+sieve_or_kernel_ms	Waktu penyaringan awal atau kernel (ms)
+eval_reduce_ms	Evaluasi dan reduksi (ms)
+io_write_ms	Waktu penulisan (ms)
+matched_records	Rekaman yang cocok
+rate_scope	Laju dihitung dari waktu penyaringan awal, eksekusi kernel, evaluasi, dan reduksi.
+geometry	Tata letak masukan
+na	Tidak berlaku
+yes	Ya
+no	Tidak
+field_engine	Mesin yang diminta
+field_threads	Utas CPU yang diminta
+field_repeat	Pemindaian yang diukur
+field_batch	Batas batch GPU (MiB)
+positive_integer	Masukkan bilangan bulat positif.

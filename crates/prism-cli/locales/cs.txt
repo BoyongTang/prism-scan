@@ -1,0 +1,131 @@
+app	Stránkově zarovnané skenování datových proudů NDJSON
+datagen	Vytvoří reprodukovatelnou směs čistých a poškozených záznamů o přesné velikosti.
+scan	Skenuje dokončený soubor. Během mapování zachovejte jeho obsah a délku.
+query	Filtruje původní záznamy NDJSON nebo počítá agregace. Pro stdin vynechte cestu nebo zadejte -.
+usage	Použití
+commands	Příkazy
+options	Volby
+arguments	Argumenty
+default	Výchozí
+values	Povolené hodnoty
+help	Zobrazit nápovědu
+help_command	Zobrazit nápovědu k příkazu
+version	Zobrazit verzi
+lang	Jazyk nápovědy a diagnostiky
+languages	Podporované jazyky
+path	Vstupní soubor. Pro stdin použijte - nebo cestu vynechte.
+query_expr	Výraz pro filtrování nebo agregaci záznamů
+output	Cílový soubor NDJSON
+target_bytes	Velikost výstupu v bajtech nebo binárních jednotkách, např. 64K, 4MiB či 1GiB
+seed	Desítkové nebo šestnáctkové semínko SplitMix64
+dirty_ratio	Pravděpodobnost neescapovaného LF v řetězci v uvozovkách
+gpu_threshold	Nejmenší soubor pro použití hardwarového GPU v MiB (0 zkusí vždy). Výchozí hodnota je 64 MiB. Apple M5 Pro používá do 4 GiB SIMD.
+chunk_mb	Cílová velikost fyzického bloku v MiB
+engine	Výpočetní backend. auto pro stdin používá CPU SIMD a pro soubory vybírá podle velikosti.
+batch_mb	Limit dávky GPU v MiB (výchozí Metal 256, wgpu 32)
+stats	Zapsat časy, rozložení vstupu a diagnostiku backendu na stderr
+threads	Počet pracovních vláken CPU. Nula využije dostupná jádra.
+repeat	Počet měřených skenů jednoho mapování
+verify_oracle	Porovnat každý výsledek s nezávislou skalární implementací
+json	Vypsat strojově čitelnou zprávu o skenu v JSON
+error	Chyba
+hint_help	Nápovědu zobrazíte pomocí --help.
+unknown_arg	Neznámý argument: {arg}
+unknown_cmd	Neznámý příkaz: {arg}
+required	Chybí povinný argument: {arg}
+bad_value	Neplatná hodnota {value} pro {arg}
+conflict	Neslučitelný nebo opakovaný argument: {arg}
+bad_args	Neplatné argumenty příkazu
+bad_lang	Nepodporovaný jazyk: {value}
+bad_size	Zadejte nezáporné celé číslo s volitelnou binární příponou K, M nebo G.
+bad_seed	Zadejte 64bitové desítkové nebo šestnáctkové celé číslo bez znaménka.
+bad_ratio	Zadejte konečnou pravděpodobnost od 0 do 1.
+bad_integer	Zadejte nezáporné celé číslo v povoleném rozsahu.
+stdin_gpu	GPU potřebuje mapovaný soubor. Pro stdin použijte auto nebo simd.
+invalid_page	Neplatná velikost systémové stránky
+invalid_chunk	Neplatná velikost bloku pro požadovanou mřížku
+size_overflow	Velikost přesahuje podporovaný adresní prostor
+threads_error	Nastavení pracovních vláken selhalo
+metal_missing	Chybí vhodné zařízení Metal se sjednocenou pamětí
+vulkan_missing	Chybí vhodný výpočetní adaptér wgpu
+backend_error	Selhání výpočetního backendu
+invariant	Vnitřní kontrola konzistence dat selhala
+io_error	Chyba vstupu nebo výstupu
+file_missing	Soubor nebo adresář nenalezen
+permission	Přístup odepřen
+allocation	Přidělení paměti selhalo
+operation_failed	Operace selhala
+query_error	Chyba dotazu ve sloupci {column}: {detail}
+query_empty	Prázdný dotaz
+query_agg	Očekává se count nebo stats(.path)
+query_trailing	Neočekávaný vstup na konci
+query_complex	Překročen limit složitosti dotazu
+query_op	Očekává se operátor porovnání
+query_type	Operátor nepřijímá tento typ literálu
+query_field	Očekává se název pole
+query_zero	Číslo začíná nadbytečnou nulou
+query_range	Číslo mimo rozsah
+query_digit	Očekává se číslice
+query_hex	Očekávají se čtyři šestnáctkové číslice
+query_string	Neukončený řetězec
+query_escape	Chybějící nebo neplatná escape sekvence
+query_unicode	Neplatná escape sekvence Unicode nebo zástupný pár
+query_control	Řídicí znak v řetězci
+query_expected	Očekává se {token}
+oracle_mismatch	neshoda se skalární referencí
+reference	Reference
+run	Běh
+generated	Vytvořeno {path} ({bytes} bajtů, semínko {seed}, podíl poškozených {ratio})
+panel	Statistiky prism
+downstream_closed	Navazující výstup uzavřen
+route_scalar	Výslovně zvolen skalární backend
+route_simd	Výslovně zvoleno SIMD
+route_metal	Výslovně zvolen Metal
+route_wgpu	Výslovně zvoleno wgpu/WGSL
+route_small	Vstup pod prahem GPU
+route_m5	Apple M5 Pro používá v měřeném rozsahu do 4 GiB SIMD
+route_large	Práh GPU dosažen, hardware vyhovuje
+route_cpu	Vhodný hardwarový GPU chybí, používá se CPU SIMD
+route_stdin	Zpracování proudu stdin ve vláknech CPU
+page_size	Velikost stránky
+file_bytes	Vstupní bajty
+physical_chunks	Fyzické bloky
+scan_ms	Čas skenu (ms)
+total_ms	Celkový čas (ms)
+oracle_verified	Reference ověřena
+oracle_ms	Čas reference (ms)
+bytes_scanned	Proskenované bajty
+chunks_processed	Zpracované bloky
+tail_residue_bytes	Zbývající bajty
+clean_quotes	Neescapované uvozovky
+structural_chars	Strukturní znaky
+record_newlines	Oddělovače záznamů
+records	Záznamy
+unclosed_string_at_eof	Neukončený řetězec na konci souboru
+trailing_backslash_carry_at_eof	Nevyřízený escape na konci souboru
+backend	Zvolený backend
+threads_used	Použitá vlákna
+scan_ms_runs	Časy jednotlivých skenů (ms)
+scan_ms_min	Minimální čas skenu (ms)
+scan_ms_median	Medián času skenu (ms)
+scan_ms_max	Maximální čas skenu (ms)
+selection_reason	Důvod volby
+input_source	Zdroj vstupu
+adapter	Adaptér
+adapter_backend	API adaptéru
+adapter_is_software	Softwarový adaptér
+mmap_ms	Čas mapování (ms)
+sieve_or_kernel_ms	Čas síta nebo jádra (ms)
+eval_reduce_ms	Vyhodnocení a redukce (ms)
+io_write_ms	Čas výstupu (ms)
+matched_records	Odpovídající záznamy
+rate_scope	Rychlosti využívají časy síta, jádra, vyhodnocení a redukce.
+geometry	Rozložení vstupu
+na	Nevztahuje se
+yes	Ano
+no	Ne
+field_engine	Požadovaný modul
+field_threads	Požadovaná vlákna CPU
+field_repeat	Měřené průchody
+field_batch	Limit dávky GPU (MiB)
+positive_integer	Zadejte kladné celé číslo.

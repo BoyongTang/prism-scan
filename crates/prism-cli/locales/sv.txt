@@ -1,0 +1,131 @@
+app	Sidjusterad skanning av NDJSON-byteströmmar
+datagen	Skapa en reproducerbar blandning av giltiga och felformaterade poster med angiven filstorlek.
+scan	Skanna en färdigskriven fil. Behåll innehåll och längd oförändrade medan filen är minnesmappad.
+query	Filtrera eller aggregera NDJSON-poster. Utelämna sökvägen eller ange - för standardindata.
+usage	Användning
+commands	Kommandon
+options	Alternativ
+arguments	Argument
+default	Standardvärde
+values	Tillåtna värden
+help	Visa hjälp
+help_command	Visa hjälp för ett kommando
+version	Visa versionen
+lang	Språk för hjälp och diagnostik
+languages	Språk som stöds
+path	Indatafil. Ange - eller utelämna sökvägen för att läsa standardindata.
+query_expr	Frågeuttryck för filtrering eller aggregering av poster
+output	Sökväg för den genererade NDJSON-filen
+target_bytes	Filstorlek i byte eller binära enheter som 64K, 4MiB och 1GiB
+seed	Startvärde för SplitMix64 i decimal eller hexadecimal form
+dirty_ratio	Sannolikhet för ett oskyddat LF i en citerad sträng
+gpu_threshold	Minsta filstorlek i MiB för GPU. 0 provar alltid. Standard är 64 MiB. Apple M5 Pro använder SIMD upp till 4 GiB.
+chunk_mb	Önskad fysisk blockstorlek i MiB
+engine	Beräkningsmotor. auto använder CPU SIMD för standardindata och väljer maskinvara efter filstorlek.
+batch_mb	Övre GPU-batchstorlek i MiB (Metal 256, wgpu 32 som standard)
+stats	Skriv tider, indatastruktur och motordiagnostik till standardfel
+threads	Arbetstrådar för CPU. Noll använder tillgängliga kärnor.
+repeat	Antal tidtagna skanningar av samma mappning
+verify_oracle	Jämför varje resultat med den oberoende skalära referensen
+json	Skriv en maskinläsbar skanningsrapport i JSON
+error	Fel
+hint_help	Använd --help för hjälp.
+unknown_arg	Okänt argument: {arg}
+unknown_cmd	Okänt kommando: {arg}
+required	Obligatoriskt argument saknas: {arg}
+bad_value	Ogiltigt värde {value} för {arg}
+conflict	Motstridigt eller upprepat argument: {arg}
+bad_args	Ogiltiga kommandoargument
+bad_lang	Språket stöds inte: {value}
+bad_size	Ange ett icke-negativt heltal, eventuellt med den binära enheten K, M eller G.
+bad_seed	Ange ett 64-bitars startvärde utan tecken i decimal eller hexadecimal form.
+bad_ratio	Ange en ändlig sannolikhet mellan 0 och 1.
+bad_integer	Ange ett icke-negativt heltal inom tillåtet intervall.
+stdin_gpu	GPU-motorer kräver en minnesmappad fil. Använd auto eller simd för standardindata.
+invalid_page	Ogiltig sidstorlek i systemet
+invalid_chunk	Ogiltig blockstorlek för valt rutnät
+size_overflow	Storleken överskrider adressrymden
+threads_error	Kunde inte konfigurera arbetstrådarna
+metal_missing	Ingen lämplig Metal-enhet med enhetligt minne
+vulkan_missing	Ingen lämplig wgpu-adapter för beräkningar
+backend_error	Fel i beräkningsmotorn
+invariant	Intern kontroll av datakonsistens misslyckades
+io_error	In-/utmatningsfel
+file_missing	Filen eller katalogen hittades inte
+permission	Åtkomst nekad
+allocation	Minnesallokeringen misslyckades
+operation_failed	Åtgärden misslyckades
+query_error	Frågefel i kolumn {column}: {detail}
+query_empty	Tom fråga
+query_agg	Förväntade count eller stats(.path)
+query_trailing	Oväntad avslutande indata
+query_complex	Frågan är för komplex
+query_op	Förväntade en jämförelseoperator
+query_type	Operatorn godtar inte denna typ av literal
+query_field	Förväntade ett fältnamn
+query_zero	Inledande nolla i ett tal
+query_range	Talet ligger utanför intervallet
+query_digit	Förväntade en siffra
+query_hex	Förväntade fyra hexadecimala siffror
+query_string	Oavslutad sträng
+query_escape	Escape-sekvens i sträng saknas eller är ogiltig
+query_unicode	Ogiltig Unicode-escape eller ogiltigt surrogatpar
+query_control	Styrtecken i sträng
+query_expected	Förväntade {token}
+oracle_mismatch	Avvikelse från den skalära referensen
+reference	Referens
+run	Körning
+generated	Skapade {path} ({bytes} byte, startvärde {seed}, andel felformaterade {ratio})
+panel	prism-statistik
+downstream_closed	Mottagaren har stängt utdataflödet
+route_scalar	Skalär motor uttryckligen vald
+route_simd	SIMD uttryckligen valt
+route_metal	Metal uttryckligen valt
+route_wgpu	wgpu/WGSL uttryckligen valt
+route_small	Indata under GPU-tröskeln
+route_m5	Apple M5 Pro använder SIMD upp till den uppmätta gränsen på 4 GiB
+route_large	GPU-tröskeln uppnådd med lämplig maskinvara
+route_cpu	Ingen lämplig GPU. Använder CPU SIMD
+route_stdin	Standardindata strömmas med CPU-trådar
+page_size	Sidstorlek
+file_bytes	Indatabyte
+physical_chunks	Fysiska block
+scan_ms	Skanningstid (ms)
+total_ms	Total tid (ms)
+oracle_verified	Referens verifierad
+oracle_ms	Referenstid (ms)
+bytes_scanned	Skannade byte
+chunks_processed	Bearbetade block
+tail_residue_bytes	Återstående byte
+clean_quotes	Oskyddade citattecken
+structural_chars	Strukturtecken
+record_newlines	Postavslutare
+records	Poster
+unclosed_string_at_eof	Oavslutad sträng vid filslut
+trailing_backslash_carry_at_eof	Oavslutad escape vid filslut
+backend	Vald motor
+threads_used	Använda arbetstrådar
+scan_ms_runs	Tid per skanning (ms)
+scan_ms_min	Kortaste skanningstid (ms)
+scan_ms_median	Skanningstidens median (ms)
+scan_ms_max	Längsta skanningstid (ms)
+selection_reason	Orsak till valet
+input_source	Indatakälla
+adapter	Adapter
+adapter_backend	Adapter-API
+adapter_is_software	Programvaruadapter
+mmap_ms	Mappningstid (ms)
+sieve_or_kernel_ms	Tid för grovfilter eller kärna (ms)
+eval_reduce_ms	Evaluering och reduktion (ms)
+io_write_ms	Tid för utdata (ms)
+matched_records	Matchande poster
+rate_scope	Hastigheterna bygger på tider för grovfilter, kärna, evaluering och reduktion.
+geometry	Indatastruktur
+na	Ej tillämpligt
+yes	Ja
+no	Nej
+field_engine	Begärd motor
+field_threads	Begärda CPU-trådar
+field_repeat	Tidtagna skanningar
+field_batch	Gräns för GPU-batch (MiB)
+positive_integer	Ange ett positivt heltal.

@@ -1,5 +1,5 @@
 //! Wall-clock diagnostics. All fields go to a separate stderr writer.
-use super::{ms, Backend, MIB};
+use super::{i18n, ms, Backend, MIB};
 use std::io::{self, Write};
 use std::time::Duration;
 
@@ -46,19 +46,36 @@ impl Panel {
     }
 
     fn write_to(&self, out: &mut impl Write) -> io::Result<()> {
-        writeln!(out, "prism stats")?;
+        let lang = i18n::current();
+        let field = |key| lang.field(key);
+        writeln!(out, "{}", lang.text("panel"))?;
         writeln!(
             out,
-            "input_source={} page_size={} input_bytes={} physical_chunks={} tail_residue_bytes={} geometry={}",
-            self.source, self.page_size, self.bytes, self.physical_chunks, self.tail, self.geometry
+            "{}={} {}={} {}={} {}={} {}={} {}={}",
+            field("input_source"),
+            self.source,
+            field("page_size"),
+            self.page_size,
+            field("input_bytes"),
+            self.bytes,
+            field("physical_chunks"),
+            self.physical_chunks,
+            field("tail_residue_bytes"),
+            self.tail,
+            field("geometry"),
+            self.geometry
         )?;
         writeln!(
             out,
-            "backend={} selection_reason={} batch_mb={} repeat={}",
+            "{}={} {}={} {}={} {}={}",
+            field("backend"),
             self.backend,
-            self.reason,
+            field("selection_reason"),
+            lang.reason(self.reason),
+            field("batch_mb"),
             self.batch_mb
-                .map_or_else(|| "N/A".into(), |size| size.to_string()),
+                .map_or_else(|| lang.value("N/A").into(), |size| size.to_string()),
+            field("repeat"),
             self.repeats
         )?;
         if let (Some(adapter), Some(api), Some(software)) =
@@ -66,40 +83,58 @@ impl Panel {
         {
             writeln!(
                 out,
-                "adapter={} adapter_backend={} adapter_is_software={}",
-                adapter, api, software
+                "{}={} {}={} {}={}",
+                field("adapter"),
+                adapter,
+                field("adapter_backend"),
+                api,
+                field("adapter_is_software"),
+                lang.value(if software { "true" } else { "false" })
             )?;
         }
-        let map = self.mmap.map_or_else(|| "N/A".into(), ms);
+        let map = self.mmap.map_or_else(|| lang.value("N/A").into(), ms);
         writeln!(
             out,
-            "mmap_ms={} sieve_or_kernel_ms={} eval_reduce_ms={} io_write_ms={} total_ms={}",
+            "{}={} {}={} {}={} {}={} {}={}",
+            field("mmap_ms"),
             map,
+            field("sieve_or_kernel_ms"),
             ms(self.kernel),
+            field("eval_reduce_ms"),
             ms(self.reduce),
+            field("io_write_ms"),
             ms(self.write),
+            field("total_ms"),
             ms(self.total)
         )?;
         writeln!(
             out,
-            "input_records={} matched_records={}",
+            "{}={} {}={}",
+            field("input_records"),
             self.records,
-            self.matched.map_or_else(|| "N/A".into(), |v| v.to_string())
+            field("matched_records"),
+            self.matched
+                .map_or_else(|| lang.value("N/A").into(), |v| v.to_string())
         )?;
         let active = (self.kernel + self.reduce).as_secs_f64();
         let rate = |n: f64| {
             if active == 0.0 {
-                "N/A".into()
+                lang.value("N/A").into()
             } else {
                 format!("{:.9}", n * self.repeats as f64 / active)
             }
         };
         writeln!(
             out,
-            "GB/s={} GiB/s={} M_records/s={} rate_scope=kernel_plus_eval_reduce",
+            "GB/s={} GiB/s={} M_records/s={} {}",
             rate(self.bytes as f64 / 1e9),
             rate(self.bytes as f64 / (1u64 << 30) as f64),
-            rate(self.records as f64 / 1e6)
+            rate(self.records as f64 / 1e6),
+            if lang.english() {
+                "rate_scope=kernel_plus_eval_reduce"
+            } else {
+                lang.text("rate_scope")
+            }
         )?;
         Ok(())
     }

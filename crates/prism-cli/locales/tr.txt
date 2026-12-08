@@ -1,0 +1,131 @@
+app	NDJSON bayt akışlarını bellek sayfalarına hizalı bloklarla tarar
+datagen	Geçerli ve bozuk kayıtları tekrarlanabilir biçimde karıştırarak tam olarak belirtilen boyutta bir dosya üretir.
+scan	Yazımı tamamlanmış bir dosyayı tarar. Belleğe eşlendiği sürece dosya içeriği ve uzunluğu sabit kalmalıdır.
+query	Özgün NDJSON kayıtlarını süzer veya toplulaştırır. Standart girdiyi okumak için yolu belirtmeyin ya da - kullanın.
+usage	Kullanım
+commands	Komutlar
+options	Seçenekler
+arguments	Bağımsız değişkenler
+default	Varsayılan
+values	İzin verilen değerler
+help	Yardımı göster
+help_command	Bir komutun yardımını göster
+version	Sürümü göster
+lang	Yardım ve tanılama iletilerinin dili
+languages	Desteklenen diller
+path	Girdi dosyası. Standart girdiyi okumak için yolu belirtmeyin ya da - kullanın.
+query_expr	Kayıtları süzmek veya toplulaştırmak için sorgu ifadesi
+output	Üretilecek NDJSON dosyasının hedef yolu
+target_bytes	Çıktı boyutu. Bayt cinsinden veya 64K, 4MiB, 1GiB gibi ikili birimlerle belirtilebilir.
+seed	Onluk veya onaltılık düzende SplitMix64 tohumu
+dirty_ratio	Tırnak içindeki bir dizgede kaçışsız satır sonu (LF) bulunma olasılığı
+gpu_threshold	Fiziksel GPU'yu denemek için gereken en küçük dosya boyutu, MiB cinsinden (0 her boyutta dener). Varsayılan 64 MiB'dir. Apple M5 Pro'da 4 GiB dahil olmak üzere bu boyuta kadar SIMD kullanılır.
+chunk_mb	Fiziksel bloklar için hedef boyut (MiB)
+engine	Hesaplama motoru. auto, standart girdi için CPU üzerinde SIMD kullanır ve dosya boyutuna göre donanım seçer.
+batch_mb	GPU iş grubunun boyut sınırı, MiB cinsinden (varsayılan Metal için 256, wgpu için 32)
+stats	Süreleri, girdi düzenini ve motor tanılamalarını stderr'e yaz
+threads	CPU iş parçacığı sayısı. Sıfır, kullanılabilir çekirdekleri seçer.
+repeat	Aynı bellek eşlemesinde süresi ölçülecek tarama sayısı
+verify_oracle	Her sonucu bağımsız skaler başvuru uygulamasıyla karşılaştır
+json	Makine tarafından okunabilir bir JSON tarama raporu yaz
+error	Hata
+hint_help	Yardım için --help kullanın.
+unknown_arg	Bilinmeyen bağımsız değişken: {arg}
+unknown_cmd	Bilinmeyen komut: {arg}
+required	Zorunlu bağımsız değişken eksik: {arg}
+bad_value	{value}, {arg} için geçersiz bir değer
+conflict	Çakışan veya yinelenen bağımsız değişken: {arg}
+bad_args	Komutun bağımsız değişkenleri geçersiz
+bad_lang	Desteklenmeyen dil: {value}
+bad_size	Negatif olmayan bir tam sayı kullanın. İsterseniz K, M veya G ikili boyut son ekini ekleyin.
+bad_seed	Onluk veya onaltılık düzende işaretsiz 64 bitlik bir tohum kullanın.
+bad_ratio	0 ile 1 arasında sonlu bir olasılık kullanın.
+bad_integer	İzin verilen aralıkta negatif olmayan bir tam sayı kullanın.
+stdin_gpu	GPU motorları belleğe eşlenmiş bir dosya gerektirir. Standart girdi için auto veya simd kullanın.
+invalid_page	Sistemin bellek sayfası boyutu geçersiz
+invalid_chunk	İstenen ızgara için blok boyutu geçersiz
+size_overflow	Boyut, desteklenen adres alanını aşıyor
+threads_error	İş parçacıkları yapılandırılamadı
+metal_missing	Birleşik bellek kullanan uygun bir Metal aygıtı bulunamadı
+vulkan_missing	Uygun bir wgpu hesaplama bağdaştırıcısı bulunamadı
+backend_error	Hesaplama motoru başarısız oldu
+invariant	Dahili veri tutarlılığı denetimi başarısız oldu
+io_error	Girdi/çıktı hatası
+file_missing	Dosya veya dizin bulunamadı
+permission	İzin reddedildi
+allocation	Bellek ayrılamadı
+operation_failed	İşlem başarısız oldu
+query_error	Sorgunun {column}. sütununda hata: {detail}
+query_empty	Boş sorgu
+query_agg	count veya stats(.path) bekleniyordu
+query_trailing	Sorgunun sonunda beklenmeyen girdi
+query_complex	Sorgu karmaşıklık sınırını aştı
+query_op	Karşılaştırma işleci bekleniyordu
+query_type	İşleç bu sabit değer türünü kabul etmiyor
+query_field	Alan adı bekleniyordu
+query_zero	Sayının başında gereksiz sıfır
+query_range	Sayı aralık dışında
+query_digit	Rakam bekleniyordu
+query_hex	Dört onaltılık rakam bekleniyordu
+query_string	Sonlandırılmamış dizge
+query_escape	Dizgede kaçış dizisi eksik veya geçersiz
+query_unicode	Unicode kaçış dizisi veya vekil çifti geçersiz
+query_control	Dizgede denetim karakteri var
+query_expected	{token} bekleniyordu
+oracle_mismatch	Sonuç başvuru sonucuyla uyuşmuyor
+reference	Başvuru
+run	Çalıştırma
+generated	{path} üretildi ({bytes} bayt, tohum {seed}, bozuk kayıt oranı {ratio})
+panel	prism istatistikleri
+downstream_closed	Alıcı süreç çıktı akışını kapattı
+route_scalar	Skaler motor açıkça istendi
+route_simd	SIMD açıkça istendi
+route_metal	Metal açıkça istendi
+route_wgpu	wgpu/WGSL açıkça istendi
+route_small	Girdi GPU eşiğinin altında
+route_m5	Apple M5 Pro'da ölçüm yapılan 4 GiB'ye kadarki aralıkta SIMD kullanılır
+route_large	GPU eşiğine ulaşıldı ve uygun donanım mevcut
+route_cpu	Uygun fiziksel GPU bulunamadı. CPU üzerinde SIMD kullanılıyor.
+route_stdin	Standart girdi CPU iş parçacıklarıyla akış halinde okunuyor
+page_size	Sayfa boyutu
+file_bytes	Girdi baytları
+physical_chunks	Fiziksel bloklar
+scan_ms	Tarama süresi (ms)
+total_ms	Toplam süre (ms)
+oracle_verified	Başvuru sonucuyla doğrulandı
+oracle_ms	Başvuru süresi (ms)
+bytes_scanned	Taranan baytlar
+chunks_processed	İşlenen bloklar
+tail_residue_bytes	Sonda kalan baytlar
+clean_quotes	Kaçışsız tırnak işaretleri
+structural_chars	Yapısal karakterler
+record_newlines	Kayıt sonlandırıcıları
+records	Kayıtlar
+unclosed_string_at_eof	Dosya sonunda kapatılmamış dizge
+trailing_backslash_carry_at_eof	Dosya sonunda bekleyen kaçış
+backend	Seçilen motor
+threads_used	Kullanılan iş parçacıkları
+scan_ms_runs	Her taramanın süresi (ms)
+scan_ms_min	En kısa tarama süresi (ms)
+scan_ms_median	Ortanca tarama süresi (ms)
+scan_ms_max	En uzun tarama süresi (ms)
+selection_reason	Seçim gerekçesi
+input_source	Girdi kaynağı
+adapter	Bağdaştırıcı
+adapter_backend	Bağdaştırıcı API'si
+adapter_is_software	Yazılımsal bağdaştırıcı
+mmap_ms	Belleğe eşleme süresi (ms)
+sieve_or_kernel_ms	Ön süzme veya çekirdek süresi (ms)
+eval_reduce_ms	Değerlendirme ve indirgeme (ms)
+io_write_ms	Çıktı yazma süresi (ms)
+matched_records	Eşleşen kayıtlar
+rate_scope	Hızlar ön süzme, çekirdek çalıştırma, değerlendirme ve indirgeme süreleri üzerinden hesaplanır.
+geometry	Girdi düzeni
+na	Geçerli değil
+yes	Evet
+no	Hayır
+field_engine	İstenen motor
+field_threads	İstenen CPU iş parçacıkları
+field_repeat	Süresi ölçülen taramalar
+field_batch	GPU toplu işlem sınırı (MiB)
+positive_integer	Pozitif bir tam sayı girin.

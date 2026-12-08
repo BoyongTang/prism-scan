@@ -1,0 +1,131 @@
+app	NDJSON baitu plūsmu skenēšana ar līdzinājumu pēc atmiņas lapām
+datagen	Izveido precīza izmēra, atkārtojamu derīgu un bojātu ierakstu maisījumu.
+scan	Skenē pabeigtu failu. Kamēr fails ir kartēts atmiņā, tā saturam un garumam jāpaliek nemainīgam.
+query	Filtrē sākotnējos NDJSON ierakstus vai aprēķina kopsavilkumu. Lai lasītu no stdin, izlaidiet ceļu vai norādiet -.
+usage	Lietošana
+commands	Komandas
+options	Opcijas
+arguments	Argumenti
+default	Noklusējums
+values	Atļautās vērtības
+help	Rādīt palīdzību
+help_command	Rādīt komandas palīdzību
+version	Rādīt versiju
+lang	Palīdzības un diagnostikas valoda
+languages	Atbalstītās valodas
+path	Ievades fails. Lai lasītu stdin, norādiet - vai izlaidiet ceļu.
+query_expr	Vaicājuma izteiksme ierakstu filtrēšanai vai apkopošanai
+output	Ģenerētā NDJSON faila atrašanās vieta
+target_bytes	Izvades lielums baitos vai binārajās mērvienībās, piemēram, 64K, 4MiB vai 1GiB
+seed	SplitMix64 sākumvērtība decimālā vai heksadecimālā pierakstā
+dirty_ratio	Neekranēta LF varbūtība pēdiņās ietvertā virknē
+gpu_threshold	Mazākais faila lielums MiB aparatūras GPU izmēģināšanai (0 mēģina vienmēr). Noklusējums ir 64 MiB. Apple M5 Pro līdz 4 GiB lieto SIMD.
+chunk_mb	Vēlamais fiziskā bloka izmērs MiB
+engine	Aprēķinu dzinis. auto ievadei no stdin lieto CPU SIMD, bet failiem izvēlas dzini pēc faila lieluma.
+batch_mb	GPU porcijas limits MiB (noklusējums Metal 256, wgpu 32)
+stats	Rakstīt laika mērījumus, ievades izkārtojumu un dziņa diagnostiku uz stderr
+threads	CPU darba pavedienu skaits. Nulle izmanto pieejamos kodolus.
+repeat	Mērāmo skenēšanas reižu skaits vienam kartējumam
+verify_oracle	Pārbaudīt katru rezultātu ar neatkarīgu skalāru etalonrealizāciju
+json	Izvadīt mašīnlasāmu skenēšanas pārskatu JSON formātā
+error	Kļūda
+hint_help	Palīdzībai lietojiet --help.
+unknown_arg	Nezināms arguments: {arg}
+unknown_cmd	Nezināma komanda: {arg}
+required	Trūkst obligātā argumenta: {arg}
+bad_value	Nederīga {arg} vērtība: {value}
+conflict	Nesaderīgs vai atkārtots arguments: {arg}
+bad_args	Nederīgi komandas argumenti
+bad_lang	Neatbalstīta valoda: {value}
+bad_size	Ievadiet nenegatīvu veselu skaitli ar neobligātu binārās vienības sufiksu K, M vai G.
+bad_seed	Lietojiet 64 bitu bezzīmes sākumvērtību decimālā vai heksadecimālā pierakstā.
+bad_ratio	Norādiet galīgu varbūtību no 0 līdz 1.
+bad_integer	Ievadiet nenegatīvu veselu skaitli atļautajā diapazonā.
+stdin_gpu	GPU nepieciešams atmiņā kartēts fails. Ievadei no stdin lietojiet auto vai simd.
+invalid_page	Nederīgs sistēmas lapas izmērs
+invalid_chunk	Nederīgs bloka izmērs norādītajam režģim
+size_overflow	Lielums pārsniedz atbalstīto adrešu telpu
+threads_error	Neizdevās konfigurēt darba pavedienus
+metal_missing	Nav piemērotas Metal ierīces ar vienoto atmiņu
+vulkan_missing	Nav piemērota wgpu aprēķinu adaptera
+backend_error	Aprēķinu dziņa kļūme
+invariant	Iekšējā datu saskaņotības pārbaude neizdevās
+io_error	Ievades/izvades kļūda
+file_missing	Fails vai direktorija nav atrasta
+permission	Piekļuve liegta
+allocation	Neizdevās piešķirt atmiņu
+operation_failed	Darbība neizdevās
+query_error	Vaicājuma kļūda kolonnā {column}: {detail}
+query_empty	Tukšs vaicājums
+query_agg	Gaidīts count vai stats(.path)
+query_trailing	Negaidīti dati beigās
+query_complex	Pārsniegta vaicājuma sarežģītības robeža
+query_op	Gaidīts salīdzināšanas operators
+query_type	Operators nepieņem šī tipa literāli
+query_field	Gaidīts lauka nosaukums
+query_zero	Skaitļa sākumā ir lieka nulle
+query_range	Skaitlis ārpus diapazona
+query_digit	Gaidīts cipars
+query_hex	Gaidīti četri heksadecimāli cipari
+query_string	Neaizvērta virkne
+query_escape	Trūkst virknes atkāpes secības vai tā nav derīga
+query_unicode	Nederīga Unicode atkāpes secība vai aizstājējpāris
+query_control	Vadības rakstzīme virknē
+query_expected	Gaidīts {token}
+oracle_mismatch	rezultāts atšķiras no etalona
+reference	Etalons
+run	Izpildes reize
+generated	Izveidots {path} ({bytes} baiti, sākumvērtība {seed}, bojāto ierakstu īpatsvars {ratio})
+panel	prism statistika
+downstream_closed	Izvades saņēmējs aizvēra plūsmu
+route_scalar	Tieši izvēlēts skalārais dzinis
+route_simd	Tieši izvēlēts SIMD
+route_metal	Tieši izvēlēts Metal
+route_wgpu	Tieši izvēlēts wgpu/WGSL
+route_small	Ievade zem GPU sliekšņa
+route_m5	Apple M5 Pro izmērītajā diapazonā līdz 4 GiB izmanto SIMD
+route_large	Sasniegts GPU slieksnis un ir piemērota aparatūra
+route_cpu	Nav piemērota aparatūras GPU, tiek lietots CPU SIMD
+route_stdin	stdin plūsmu apstrādā CPU darba pavedieni
+page_size	Lapas izmērs
+file_bytes	Ievades baiti
+physical_chunks	Fiziskie bloki
+scan_ms	Skenēšanas laiks (ms)
+total_ms	Kopējais laiks (ms)
+oracle_verified	Atbilstība etalonam pārbaudīta
+oracle_ms	Etalona laiks (ms)
+bytes_scanned	Noskenētie baiti
+chunks_processed	Apstrādātie bloki
+tail_residue_bytes	Atlikuma baiti
+clean_quotes	Neekranētas pēdiņas
+structural_chars	Struktūras rakstzīmes
+record_newlines	Ierakstu beigu atdalītāji
+records	Ieraksti
+unclosed_string_at_eof	Neaizvērta virkne faila beigās
+trailing_backslash_carry_at_eof	Nepabeigta atkāpes secība faila beigās
+backend	Izvēlētais dzinis
+threads_used	Izmantotie pavedieni
+scan_ms_runs	Atsevišķo skenēšanu laiki (ms)
+scan_ms_min	Mazākais skenēšanas laiks (ms)
+scan_ms_median	Skenēšanas laika mediāna (ms)
+scan_ms_max	Lielākais skenēšanas laiks (ms)
+selection_reason	Izvēles iemesls
+input_source	Ievades avots
+adapter	Adapteris
+adapter_backend	Adaptera API
+adapter_is_software	Programmatūras adapteris
+mmap_ms	Kartēšanas laiks (ms)
+sieve_or_kernel_ms	Priekšfiltra vai kodola laiks (ms)
+eval_reduce_ms	Izvērtēšana un reducēšana (ms)
+io_write_ms	Izvades laiks (ms)
+matched_records	Atbilstošie ieraksti
+rate_scope	Ātrumu aprēķina pēc priekšfiltra, kodola, izvērtēšanas un reducēšanas laika.
+geometry	Ievades izkārtojums
+na	Nav piemērojams
+yes	Jā
+no	Nē
+field_engine	Pieprasītais dzinis
+field_threads	Pieprasītie CPU pavedieni
+field_repeat	Mērītās skenēšanas
+field_batch	GPU paketes ierobežojums (MiB)
+positive_integer	Ievadiet pozitīvu veselu skaitli.

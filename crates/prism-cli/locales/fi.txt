@@ -1,0 +1,131 @@
+app	NDJSON-tavuvirtojen skannaus sivurajojen mukaan
+datagen	Luo täsmälleen annetun kokoinen toistettava yhdistelmä kelvollisia ja virheellisiä tietueita.
+scan	Skannaa valmis tiedosto. Pidä sisältö ja pituus ennallaan muistikartoituksen ajan.
+query	Suodata tai koosta alkuperäisiä NDJSON-tietueita. Lue vakiosyöte jättämällä polku pois tai antamalla -.
+usage	Käyttö
+commands	Komennot
+options	Valitsimet
+arguments	Argumentit
+default	Oletus
+values	Sallitut arvot
+help	Näytä ohje
+help_command	Näytä komennon ohje
+version	Näytä versio
+lang	Ohjeiden ja diagnostiikan kieli
+languages	Tuetut kielet
+path	Syötetiedosto. Anna - tai jätä polku pois lukeaksesi vakiosyötteen.
+query_expr	Kyselylauseke tietueiden suodatukseen tai koostamiseen
+output	Luotavan NDJSON-tiedoston polku
+target_bytes	Tulosteen koko tavuina tai binääriyksiköissä, kuten 64K, 4MiB tai 1GiB
+seed	SplitMix64-siemen kymmen- tai heksadesimaalilukuna
+dirty_ratio	Suojaamattoman LF-merkin todennäköisyys lainausmerkkien sisällä
+gpu_threshold	Tiedoston vähimmäiskoko (MiB) laitteisto-GPU:n kokeiluun. Arvo 0 kokeilee aina. Oletus on 64 MiB. Apple M5 Pro käyttää SIMD:tä 4 GiB:iin asti.
+chunk_mb	Fyysisen lohkon tavoitekoko (MiB)
+engine	Laskentatausta. auto käyttää vakiosyötteelle CPU SIMD:tä ja valitsee tiedoston laitteiston koon perusteella.
+batch_mb	GPU-erän enimmäiskoko (MiB). Oletus Metalille 256 ja wgpu:lle 32
+stats	Kirjoita ajat, syötteen rakenne ja laskentadiagnostiikka vakiovirhetulosteeseen
+threads	CPU-työsäikeiden määrä. Nolla käyttää saatavilla olevia ytimiä.
+repeat	Ajastettujen skannausten määrä samassa muistikartoituksessa
+verify_oracle	Tarkista jokainen tulos riippumattomalla skalaaritoteutuksella
+json	Kirjoita koneellisesti luettava skannausraportti JSON-muodossa
+error	Virhe
+hint_help	Katso ohje valitsimella --help.
+unknown_arg	Tuntematon argumentti: {arg}
+unknown_cmd	Tuntematon komento: {arg}
+required	Pakollinen argumentti puuttuu: {arg}
+bad_value	Virheellinen arvo {value} argumentille {arg}
+conflict	Ristiriitainen tai toistuva argumentti: {arg}
+bad_args	Virheelliset komennon argumentit
+bad_lang	Kieltä ei tueta: {value}
+bad_size	Anna ei-negatiivinen kokonaisluku ja tarvittaessa binääriyksikkö K, M tai G.
+bad_seed	Anna etumerkitön 64-bittinen siemen kymmen- tai heksadesimaalilukuna.
+bad_ratio	Anna äärellinen todennäköisyys välillä 0–1.
+bad_integer	Anna ei-negatiivinen kokonaisluku sallitulta väliltä.
+stdin_gpu	GPU tarvitsee muistikartoitetun tiedoston. Käytä vakiosyötteelle arvoa auto tai simd.
+invalid_page	Virheellinen järjestelmän sivukoko
+invalid_chunk	Virheellinen lohkokoko pyydetylle ruudukolle
+size_overflow	Koko ylittää tuetun osoiteavaruuden
+threads_error	Työsäikeiden määritys epäonnistui
+metal_missing	Sopivaa yhtenäisen muistin Metal-laitetta ei löytynyt
+vulkan_missing	Sopivaa wgpu-laskentasovitinta ei löytynyt
+backend_error	Laskentataustan virhe
+invariant	Tietojen sisäinen eheystarkistus epäonnistui
+io_error	Syöte- tai tulostusvirhe
+file_missing	Tiedostoa tai hakemistoa ei löytynyt
+permission	Käyttö estetty
+allocation	Muistin varaus epäonnistui
+operation_failed	Toiminto epäonnistui
+query_error	Kyselyvirhe sarakkeessa {column}: {detail}
+query_empty	Tyhjä kysely
+query_agg	Odotettiin count tai stats(.path)
+query_trailing	Odottamatonta syötettä lopussa
+query_complex	Kysely on liian monimutkainen
+query_op	Odotettiin vertailuoperaattoria
+query_type	Operaattori ei hyväksy tämän tyyppistä literaalia
+query_field	Odotettiin kentän nimeä
+query_zero	Luvussa on ylimääräinen etunolla
+query_range	Luku on sallitun alueen ulkopuolella
+query_digit	Odotettiin numeroa
+query_hex	Odotettiin neljää heksadesimaalinumeroa
+query_string	Päättämätön merkkijono
+query_escape	Merkkijonon suojamerkintä puuttuu tai on virheellinen
+query_unicode	Virheellinen Unicode-suojamerkintä tai sijaispari
+query_control	Merkkijonossa on ohjausmerkki
+query_expected	Odotettiin merkkiä {token}
+oracle_mismatch	Tulos poikkeaa skalaariviitteestä
+reference	Viite
+run	Ajokerta
+generated	Luotiin {path} ({bytes} tavua, siemen {seed}, virheellisten osuus {ratio})
+panel	prism-tilastot
+downstream_closed	Vastaanottaja sulki tulostevirran
+route_scalar	Skalaaritoteutus valittiin erikseen
+route_simd	SIMD valittiin erikseen
+route_metal	Metal valittiin erikseen
+route_wgpu	wgpu/WGSL valittiin erikseen
+route_small	Syöte alittaa GPU-kynnyksen
+route_m5	Apple M5 Pro käyttää SIMD:tä mitattuun 4 GiB:n rajaan asti
+route_large	GPU-kynnys saavutettu ja sopiva laitteisto löytyi
+route_cpu	Sopivaa GPU:ta ei löytynyt. Käytetään CPU SIMD:tä
+route_stdin	CPU-työsäikeet käsittelevät vakiosyötettä virtana
+page_size	Sivukoko
+file_bytes	Syötetavut
+physical_chunks	Fyysiset lohkot
+scan_ms	Skannausaika (ms)
+total_ms	Kokonaisaika (ms)
+oracle_verified	Viite tarkistettu
+oracle_ms	Viiteaika (ms)
+bytes_scanned	Skannatut tavut
+chunks_processed	Käsitellyt lohkot
+tail_residue_bytes	Lopputavut
+clean_quotes	Suojaamattomat lainausmerkit
+structural_chars	Rakennemerkit
+record_newlines	Tietueiden lopetusmerkit
+records	Tietueet
+unclosed_string_at_eof	Päättämätön merkkijono tiedoston lopussa
+trailing_backslash_carry_at_eof	Keskeneräinen suojamerkintä tiedoston lopussa
+backend	Valittu laskentatausta
+threads_used	Käytetyt työsäikeet
+scan_ms_runs	Skannausajat ajokerroittain (ms)
+scan_ms_min	Lyhin skannausaika (ms)
+scan_ms_median	Skannausajan mediaani (ms)
+scan_ms_max	Pisin skannausaika (ms)
+selection_reason	Valinnan peruste
+input_source	Syötteen lähde
+adapter	Sovitin
+adapter_backend	Sovittimen rajapinta
+adapter_is_software	Ohjelmistosovitin
+mmap_ms	Muistikartoitusaika (ms)
+sieve_or_kernel_ms	Esisuodatuksen tai ytimen aika (ms)
+eval_reduce_ms	Evaluointi ja redusointi (ms)
+io_write_ms	Tulostusaika (ms)
+matched_records	Täsmäävät tietueet
+rate_scope	Nopeudet lasketaan esisuodatuksen, ytimen, evaluoinnin ja redusoinnin ajoista.
+geometry	Syötteen rakenne
+na	Ei sovellu
+yes	Kyllä
+no	Ei
+field_engine	Pyydetty suoritinratkaisu
+field_threads	Pyydetyt CPU-säikeet
+field_repeat	Mitatut skannaukset
+field_batch	GPU-erän enimmäiskoko (MiB)
+positive_integer	Anna positiivinen kokonaisluku.

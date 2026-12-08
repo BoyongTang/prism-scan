@@ -4,6 +4,7 @@ use std::process::{Command, Stdio};
 #[test]
 fn query_diagnostics_count_all_logical_records_and_leave_rows_on_stdout() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
+        .env("PRISM_LANG", "en")
         .args(["query", ".n == 1", "-", "--stats", "--threads", "2"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -41,6 +42,7 @@ fn scan_diagnostics_include_repeat_scope_and_preserve_json() {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     file.write_all(b"{}\n{}\n{}").unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
+        .env("PRISM_LANG", "en")
         .arg("scan")
         .arg(file.path())
         .args([
@@ -74,6 +76,7 @@ fn wgpu_cli_scan_and_query_share_actual_adapter_and_keep_stdout_clean() {
     file.write_all(b"{\"n\":8}").unwrap();
     let bin = env!("CARGO_BIN_EXE_prism-cli");
     let scan = Command::new(bin)
+        .env("PRISM_LANG", "en")
         .arg("scan")
         .arg(file.path())
         .args(["--engine", "vulkan", "--verify-oracle", "--stats", "--json"])
@@ -109,6 +112,7 @@ fn wgpu_cli_scan_and_query_share_actual_adapter_and_keep_stdout_clean() {
 
     if api == "vulkan" && err.contains("adapter_is_software=true") {
         let auto = Command::new(bin)
+            .env("PRISM_LANG", "en")
             .arg("scan")
             .arg(file.path())
             .args(["--gpu-threshold-mb", "0", "--verify-oracle", "--json"])
@@ -129,6 +133,7 @@ fn wgpu_cli_scan_and_query_share_actual_adapter_and_keep_stdout_clean() {
     }
 
     let query = Command::new(bin)
+        .env("PRISM_LANG", "en")
         .args(["query", ".n == 7 | count"])
         .arg(file.path())
         .args(["--engine", "vulkan", "--batch-mb", "1", "--stats"])
@@ -149,6 +154,7 @@ fn explicit_gpu_requires_a_file_on_both_commands() {
     for engine in ["metal", "vulkan"] {
         for args in [vec!["scan", "-"], vec!["query", "| count", "-"]] {
             let result = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
+                .env("PRISM_LANG", "en")
                 .args(args)
                 .args(["--engine", engine, "--stats"])
                 .stdin(Stdio::null())

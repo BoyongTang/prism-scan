@@ -1,0 +1,131 @@
+app	Lectura da fluss da bytes NDJSON cun allineaziun a las paginas
+datagen	Generescha ina maschaida reproducibla da registraziuns valaivlas e donnegiadas da la grondezza exacta inditgada.
+scan	Legia ina datoteca terminada. Mantennai il cuntegn e la lunghezza durant la mappaziun en memoria.
+query	Filtrescha las registraziuns NDJSON originalas u las aggreghescha. Per leger da stdin, laschai davent il percurs u inditgai -.
+usage	Utilisaziun
+commands	Cumonds
+options	Opziuns
+arguments	Arguments
+default	Valur predefinida
+values	Valurs admessas
+help	Mussar l’agid
+help_command	Mussar l’agid per in cumond
+version	Mussar la versiun
+lang	Lingua da l’agid e da la diagnostica
+languages	Linguas sustegnidas
+path	Datoteca d’entrada. Per leger da stdin, inditgai - u laschai davent il percurs.
+query_expr	Expressiun da dumonda per filtrar u aggregar registraziuns
+output	Destinaziun da la datoteca NDJSON generada
+target_bytes	Grondezza da la sortida en bytes u unitads binaras, p.ex. 64K, 4MiB u 1GiB
+seed	Valur iniziala da SplitMix64 en furma decimala u hexadecimala
+dirty_ratio	Probabilitad d’in LF nunmascrà en ina chadaina tranter virgulettas
+gpu_threshold	Grondezza minimala da la datoteca en MiB per empruvar ina GPU fisica (0 emprova adina). Valur predefinida 64 MiB. Apple M5 Pro dovra SIMD fin a 4 GiB.
+chunk_mb	Grondezza previsa dal bloc fisic en MiB
+engine	Motor da calcul. auto dovra CPU SIMD per stdin e tscherna la hardware tenor la grondezza da la datoteca.
+batch_mb	Limita dal pachet GPU en MiB (valurs predefinidas Metal 256, wgpu 32)
+stats	Scriver ils temps, la repartiziun da l’entrada e la diagnostica dal motor sin stderr
+threads	Fils da lavur da la CPU. Nulla dovra ils nuschels disponibels.
+repeat	Dumber da lecturas cronometradas da la medema mappaziun
+verify_oracle	Verifitgar mintga resultat cun l’implementaziun scalara independenta
+json	Scriver in rapport da lectura en JSON legibel per maschinas
+error	Errur
+hint_help	Duvrai --help per agid.
+unknown_arg	Argument nunenconuschent: {arg}
+unknown_cmd	Cumond nunenconuschent: {arg}
+required	I manca l’argument obligatoric: {arg}
+bad_value	La valur {value} n’è betg valaivla per {arg}
+conflict	Argument incompatibel u repetì: {arg}
+bad_args	Arguments dal cumond nunvalaivels
+bad_lang	Lingua betg sustegnida: {value}
+bad_size	Duvrai in dumber entir betg negativ, eventualmain cun il suffix binar K, M u G.
+bad_seed	Duvrai ina valur iniziala da 64 bits senza segn en furma decimala u hexadecimala.
+bad_ratio	Inditgai ina probabilitad finita tranter 0 ed 1.
+bad_integer	Duvrai in dumber entir betg negativ en l’interval admess.
+stdin_gpu	Ils motors GPU dovran ina datoteca mappada. Per stdin duvrai auto u simd.
+invalid_page	Grondezza da pagina dal sistem nunvalaivla
+invalid_chunk	Grondezza dal bloc nunvalaivla per la griglia giavischada
+size_overflow	La grondezza surpassa il spazi d’adressas sustegnì
+threads_error	Impussibel da configurar ils fils da lavur
+metal_missing	Nagin apparat Metal adattà cun memoria unifitgada
+vulkan_missing	Nagin adattatur da calcul wgpu adattà
+backend_error	Errur dal motor da calcul
+invariant	La controlla interna da la coerenza da las datas n’è betg reussida
+io_error	Errur d’entrada u sortida
+file_missing	Datoteca u ordinatur betg chattà
+permission	Access refusà
+allocation	L’attribuziun da memoria n’è betg reussida
+operation_failed	L’operaziun n’è betg reussida
+query_error	Errur da dumonda en la colonna {column}: {detail}
+query_empty	Dumonda vida
+query_agg	Spetgà count u stats(.path)
+query_trailing	Entrada nunspetgada a la fin
+query_complex	Surpassà la limita da cumplexitad da la dumonda
+query_op	Spetgà in operatur da cumparegliaziun
+query_type	L’operatur n’accepta betg quest tip da literal
+query_field	Spetgà in num da champ
+query_zero	Nulla a l’entschatta d’in dumber
+query_range	Dumber ordaifer l’interval
+query_digit	Spetgà ina cifra
+query_hex	Spetgà quatter cifras hexadecimalas
+query_string	Chadaina betg serrada
+query_escape	Sequenza da mascraziun mancanta u nunvalaivla
+query_unicode	Sequenza Unicode u pèr da surrogats nunvalaivel
+query_control	Caracter da controlla en la chadaina
+query_expected	Spetgà {token}
+oracle_mismatch	divergenza da la referenza
+reference	Referenza
+run	Execuziun
+generated	Generà {path} ({bytes} bytes, valur iniziala {seed}, part donnegiada {ratio})
+panel	Statisticas da prism
+downstream_closed	Il retschavider ha serrà la sortida
+route_scalar	Motor scalar tschernì explicitamain
+route_simd	SIMD tschernì explicitamain
+route_metal	Metal tschernì explicitamain
+route_wgpu	wgpu/WGSL tschernì explicitamain
+route_small	Entrada sut la sava GPU
+route_m5	Apple M5 Pro dovra SIMD en l’interval mesirà fin a 4 GiB
+route_large	Sava GPU cuntanschida cun hardware adattada
+route_cpu	Nagina GPU fisica adattada, CPU SIMD vegn duvrà
+route_stdin	Elavuraziun dal fluss stdin cun fils da la CPU
+page_size	Grondezza da pagina
+file_bytes	Bytes d’entrada
+physical_chunks	Blocs fisics
+scan_ms	Temp da lectura (ms)
+total_ms	Temp total (ms)
+oracle_verified	Referenza verifitgada
+oracle_ms	Temp da referenza (ms)
+bytes_scanned	Bytes legids
+chunks_processed	Blocs elavurads
+tail_residue_bytes	Bytes restants
+clean_quotes	Virgulettas nunmascradas
+structural_chars	Caracters structurals
+record_newlines	Segns da fin da registraziun
+records	Registraziuns
+unclosed_string_at_eof	Chadaina betg serrada a la fin da la datoteca
+trailing_backslash_carry_at_eof	Mascraziun pendenta a la fin da la datoteca
+backend	Motor tschernì
+threads_used	Fils utilisads
+scan_ms_runs	Temps da las singulas lecturas (ms)
+scan_ms_min	Temp minimal da lectura (ms)
+scan_ms_median	Mediana dal temp da lectura (ms)
+scan_ms_max	Temp maximal da lectura (ms)
+selection_reason	Motiv da la tscherna
+input_source	Funtauna da l’entrada
+adapter	Adattatur
+adapter_backend	API da l’adattatur
+adapter_is_software	Adattatur da software
+mmap_ms	Temp da mappaziun (ms)
+sieve_or_kernel_ms	Temp da prefiltraziun u dal nuschel (ms)
+eval_reduce_ms	Evaluaziun e reducziun (ms)
+io_write_ms	Temp da sortida (ms)
+matched_records	Registraziuns correspundentas
+rate_scope	Las ratas sa basan sin ils temps da prefiltraziun, nuschel, evaluaziun e reducziun.
+geometry	Repartiziun da l’entrada
+na	Betg applitgabel
+yes	Gea
+no	Na
+field_engine	Motor dumandà
+field_threads	Fils da CPU dumandads
+field_repeat	Scans cronometrads
+field_batch	Limita dal lot GPU (MiB)
+positive_integer	Endateschai in dumber entir positiv.

@@ -1,5 +1,7 @@
 # prism-scan
 
+[**Languages · 41 个语言版本**](docs/i18n/README.md) · [English](docs/i18n/en.md) · [简体中文](docs/i18n/zh-Hans.md) · [繁體中文](docs/i18n/zh-Hant.md) · [हिन्दी](docs/i18n/hi.md) · [Español](docs/i18n/es.md) · [العربية](docs/i18n/ar.md) · [Français](docs/i18n/fr.md)
+
 prism-scan 在 NDJSON 日志中定界记录、筛选原始行并计算数值聚合。扫描器通过字节掩码识别引号和反斜杠，字符串中的裸换行可以跨越 CPU 块、GPU 分片和 stdin 读取窗口。查询结果保留输入顺序。
 
 ## 安装
@@ -8,10 +10,12 @@ Release 工作流为 Apple Silicon macOS 和 x86_64 Linux 打包单个可执行�
 
 ~~~sh
 cargo install --locked --path crates/prism-cli
-prism-cli --help
+prism-cli --lang zh-Hans --help
 ~~~
 
 ## 扫描与查询
+
+帮助、诊断与人类可读的扫描报告支持全局选项 `--lang`。例如，`prism-cli --lang fr query --help` 显示法语帮助。自动选取时依次读取 `PRISM_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`。命令名、查询语法、JSON 字段及查询输出在各语言下通用。[语言代码与本地化指南](docs/i18n/README.md) · [多语言版本说明](docs/i18n/release-v0.1.0.md)
 
 ~~~sh
 # 生成精确大小的脏日志，核对标量 oracle，并查看重复扫描的分布
@@ -103,6 +107,6 @@ cargo test --locked --workspace --release
 
 CI 在 Apple Silicon 和 Linux x86_64 上执行格式、Clippy 和 release 门禁。Linux 作业安装并指定 Mesa Lavapipe。macOS 作业要求原生 Metal 和 wgpu 均实际取得设备。GitHub 于 2026-11-02 退役了 `macos-14` 托管镜像，默认 runner 使用 `macos-15` ARM64。仓库变量 `PRISM_MACOS_RUNNER` 可指定已注册且带 GPU 的 Apple Silicon runner 标签，包括自托管 macOS 14。工作流在运行时核对 CPU 架构和系统页大小。[CI 配置](.github/workflows/ci.yml) · [GitHub 镜像退役公告](https://github.com/actions/runner-images/issues/13518)
 
-本轮 macOS ARM64 release 测试 73 项通过，Linux x86_64 的 Rust 1.80.1 release 测试 65 项通过。macOS 的 1,024 组扫描 proptest 同时比较连续 oracle、分块标量、SIMD、原生 Metal 和 WGSL。另有 10,000 组查询逐条对照 serde_json 的输出与聚合，serde_json 仅用于测试。Linux 的强制 WGSL 对拍使用 Mesa Lavapipe。Windows GNU x86_64 已完成全目标编译检查及 release 可执行文件交叉链接，Windows 原生设备运行留待实机验证。
+多语言版本在本机 macOS ARM64 上通过 77 项 release 测试，其中 4 项 CLI 集成测试覆盖语言目录、语言选择、帮助、错误与输出兼容性。此前在 Linux x86_64 的 Rust 1.80.1 上通过 65 项 release 测试。macOS 的 1,024 组扫描 proptest 同时比较连续 oracle、分块标量、SIMD、原生 Metal 和 WGSL。另有 10,000 组查询逐条对照 serde_json 的输出与聚合，serde_json 仅用于测试。Linux 的强制 WGSL 对拍使用 Mesa Lavapipe。Windows GNU x86_64 已完成全目标编译检查及 release 可执行文件交叉链接，Windows 原生设备运行留待实机验证。
 
 推送 `v*` 标签后，Release 工作流先运行 CI，再为 `aarch64-apple-darwin` 和 `x86_64-unknown-linux-gnu` 构建归档、生成并验证 SHA256SUMS，最后上传 GitHub Release。[Release 配置](.github/workflows/release.yml) · [MIT 许可证](LICENSE)

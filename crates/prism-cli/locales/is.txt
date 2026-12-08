@@ -1,0 +1,131 @@
+app	Skönnun NDJSON-bætastrauma á síðuskilum
+datagen	Búðu til nákvæmlega tilgreinda skráarstærð með endurgeranlegri blöndu gildra og gallaðra færslna.
+scan	Skannaðu fullskrifaða skrá. Haltu efni og lengd óbreyttum meðan skráin er kortlögð í minni.
+query	Síaðu eða taktu saman NDJSON-færslur. Slepptu slóðinni eða notaðu - fyrir staðalinntak.
+usage	Notkun
+commands	Skipanir
+options	Valkostir
+arguments	Viðföng
+default	Sjálfgefið gildi
+values	Leyfileg gildi
+help	Sýna hjálp
+help_command	Sýna hjálp fyrir skipun
+version	Sýna útgáfu
+lang	Tungumál hjálpar og greiningarskilaboða
+languages	Studd tungumál
+path	Inntaksskrá. Notaðu - eða slepptu slóðinni til að lesa staðalinntak.
+query_expr	Fyrirspurn til að sía eða taka saman færslur
+output	Slóð NDJSON-skrárinnar sem á að búa til
+target_bytes	Stærð úttaks í bætum eða tvíundareiningum, t.d. 64K, 4MiB eða 1GiB
+seed	Upphafsgildi SplitMix64 í tugakerfi eða sextándakerfi
+dirty_ratio	Líkur á óvörðu LF-merki innan gæsalappa
+gpu_threshold	Minnsta skráarstærð í MiB til að prófa GPU. 0 prófar alltaf. Sjálfgefið 64 MiB. Apple M5 Pro notar SIMD upp að 4 GiB.
+chunk_mb	Æskileg stærð efnislegra blokka í MiB
+engine	Reiknivél. auto notar CPU SIMD fyrir staðalinntak og velur búnað eftir skráarstærð.
+batch_mb	Hámarksstærð GPU-lotu í MiB (sjálfgefið 256 fyrir Metal, 32 fyrir wgpu)
+stats	Skrifa tímamælingar, skipan inntaks og greiningu reiknivélar í staðalvilluúttak
+threads	Vinnuþræðir örgjörva. Núll notar tiltæka kjarna.
+repeat	Fjöldi tímamældra skannana með sömu minniskortlagningu
+verify_oracle	Bera hverja niðurstöðu saman við óháða skalaraviðmiðun
+json	Skrifa véllæsilega skýrslu á JSON-formi
+error	Villa
+hint_help	Notaðu --help til að fá hjálp.
+unknown_arg	Óþekkt viðfang: {arg}
+unknown_cmd	Óþekkt skipun: {arg}
+required	Nauðsynlegt viðfang vantar: {arg}
+bad_value	Ógilt gildi {value} fyrir {arg}
+conflict	Viðfang stangast á eða er endurtekið: {arg}
+bad_args	Ógild viðföng skipunar
+bad_lang	Tungumál ekki stutt: {value}
+bad_size	Gefðu upp heiltölu sem er ekki neikvæð, með tvíundareiningunni K, M eða G ef vill.
+bad_seed	Gefðu upp formerkjalaust 64 bita upphafsgildi í tugakerfi eða sextándakerfi.
+bad_ratio	Gefðu upp endanlegar líkur á bilinu 0 til 1.
+bad_integer	Gefðu upp heiltölu innan leyfilegra marka sem er ekki neikvæð.
+stdin_gpu	GPU-vélar þurfa minniskortlagða skrá. Notaðu auto eða simd fyrir staðalinntak.
+invalid_page	Ógild síðustærð kerfis
+invalid_chunk	Ógild blokkastærð fyrir tilgreint net
+size_overflow	Stærð fer yfir stutt vistfangarými
+threads_error	Ekki tókst að stilla vinnuþræði
+metal_missing	Ekkert hentugt Metal-tæki með sameinuðu minni
+vulkan_missing	Enginn hentugur wgpu-reiknibúnaður
+backend_error	Bilun í reiknivél
+invariant	Innri samræmisprófun gagna mistókst
+io_error	Inntaks- eða úttaksvilla
+file_missing	Skrá eða mappa fannst ekki
+permission	Aðgangi hafnað
+allocation	Úthlutun minnis mistókst
+operation_failed	Aðgerð mistókst
+query_error	Villa í fyrirspurn í dálki {column}: {detail}
+query_empty	Tóm fyrirspurn
+query_agg	Búist var við count eða stats(.path)
+query_trailing	Óvænt inntak í lokin
+query_complex	Fyrirspurnin er of flókin
+query_op	Búist var við samanburðarvirkja
+query_type	Virkinn tekur ekki við fasta af þessari gerð
+query_field	Búist var við heiti reits
+query_zero	Óþarft núll fremst í tölu
+query_range	Tala utan marka
+query_digit	Búist var við tölustaf
+query_hex	Búist var við fjórum sextándakerfisstafum
+query_string	Ólokaður strengur
+query_escape	Vöntun eða villa í lausnarunu strengs
+query_unicode	Ógild Unicode-lausnaruna eða staðgengilspar
+query_control	Stýritákn í streng
+query_expected	Búist var við {token}
+oracle_mismatch	Niðurstaðan er frábrugðin skalaraviðmiði
+reference	Viðmiðun
+run	Keyrsla
+generated	Skráin {path} var búin til ({bytes} bæti, upphafsgildi {seed}, hlutfall gallaðra færslna {ratio})
+panel	prism-tölfræði
+downstream_closed	Móttakandi hefur lokað úttaki
+route_scalar	Skalaravél valin sérstaklega
+route_simd	SIMD valið sérstaklega
+route_metal	Metal valið sérstaklega
+route_wgpu	wgpu/WGSL valið sérstaklega
+route_small	Inntak undir GPU-þröskuldi
+route_m5	Apple M5 Pro notar SIMD upp að mældum mörkum við 4 GiB
+route_large	GPU-þröskuldi náð og hentugur búnaður til staðar
+route_cpu	Enginn hentugur GPU. CPU SIMD er notað
+route_stdin	Staðalinntak lesið sem straumur með örgjörvaþráðum
+page_size	Síðustærð
+file_bytes	Inntaksbæti
+physical_chunks	Efnislegar blokkir
+scan_ms	Skönnunartími (ms)
+total_ms	Heildartími (ms)
+oracle_verified	Viðmiðun staðfest
+oracle_ms	Tími viðmiðunar (ms)
+bytes_scanned	Skönnuð bæti
+chunks_processed	Unnar blokkir
+tail_residue_bytes	Bæti í lokin
+clean_quotes	Óvarðar gæsalappir
+structural_chars	Byggingartákn
+record_newlines	Færsluskil
+records	Færslur
+unclosed_string_at_eof	Ólokaður strengur í skráarlok
+trailing_backslash_carry_at_eof	Ólokið lausnarmerki í skráarlok
+backend	Valin reiknivél
+threads_used	Vinnuþræðir í notkun
+scan_ms_runs	Skönnunartímar í hverri keyrslu (ms)
+scan_ms_min	Stysti skönnunartími (ms)
+scan_ms_median	Miðgildi skönnunartíma (ms)
+scan_ms_max	Lengsti skönnunartími (ms)
+selection_reason	Ástæða vals
+input_source	Inntaksgjafi
+adapter	Millistykki
+adapter_backend	Forritaskil millistykkis
+adapter_is_software	Hugbúnaðarmillistykki
+mmap_ms	Tími minniskortlagningar (ms)
+sieve_or_kernel_ms	Tími síu eða kjarna (ms)
+eval_reduce_ms	Mat og samantekt (ms)
+io_write_ms	Úttakstími (ms)
+matched_records	Færslur sem passa
+rate_scope	Hraði er reiknaður út frá tíma síu, kjarna, mats og samantektar.
+geometry	Skipan inntaks
+na	Á ekki við
+yes	Já
+no	Nei
+field_engine	Umbeðin reiknivél
+field_threads	Umbeðnir CPU-þræðir
+field_repeat	Tímasettar skannanir
+field_batch	Hámarksstærð GPU-lotu (MiB)
+positive_integer	Sláðu inn jákvæða heiltölu.

@@ -1,0 +1,131 @@
+app	Scanadh sruthanna beart NDJSON le hailíniú ar leathanaigh chuimhne
+datagen	Gin meascán in-athdhéanta de thaifid bhailí agus thaifid thruaillithe ar an méid beacht a sonraíodh.
+scan	Scan comhad críochnaithe. Coinnigh a inneachar agus a fhad seasmhach fad atá sé mapáilte.
+query	Scag buntaifid NDJSON nó déan comhiomlánú orthu. Chun stdin a léamh, fág an chonair ar lár nó úsáid -.
+usage	Úsáid
+commands	Orduithe
+options	Roghanna
+arguments	Argóintí
+default	Réamhshocrú
+values	Luachanna ceadaithe
+help	Taispeáin cabhair
+help_command	Taispeáin cabhair le hordú
+version	Taispeáin an leagan
+lang	Teanga na cabhrach agus an aschuir dhiagnóisigh
+languages	Teangacha a dtacaítear leo
+path	Comhad ionchuir. Úsáid - nó fág an chonair ar lár chun léamh ó stdin.
+query_expr	Slonn fiosrúcháin chun taifid a scagadh nó a chomhiomlánú
+output	Ceann scríbe an chomhaid NDJSON a ghintear
+target_bytes	Méid an aschuir i mbearta nó in aonaid dhénártha, mar shampla 64K, 4MiB nó 1GiB
+seed	Síol SplitMix64 i bhfoirm dheachúil nó heicsidheachúil
+dirty_ratio	Dóchúlacht go mbeidh LF lom i dteaghrán atá idir chomharthaí athfhriotail
+gpu_threshold	Íosmhéid comhaid i MiB chun GPU crua-earraí a thriail (triall i gcónaí le 0). Is é 64 MiB an réamhshocrú. Úsáideann Apple M5 Pro SIMD suas go 4 GiB.
+chunk_mb	Spriocmhéid an bhloic fhisiciúil i MiB
+engine	Inneall ríomha. Úsáideann auto CPU SIMD do stdin agus roghnaíonn sé crua-earraí de réir mhéid an chomhaid.
+batch_mb	Teorainn bhaisc an GPU i MiB (réamhshocrú 256 do Metal, 32 do wgpu)
+stats	Scríobh amanna, leagan amach an ionchuir agus diagnóisic an innill chuig stderr
+threads	Líon snáitheanna oibre an LAP. Le nialas úsáidtear na croíleacáin atá ar fáil.
+repeat	Líon na scananna a uainítear ar an mapáil chéanna
+verify_oracle	Seiceáil gach toradh leis an gcur chun feidhme scálach neamhspleách
+json	Scríobh tuairisc scanta JSON atá inléite ag meaisín
+error	Earráid
+hint_help	Úsáid --help chun cabhair a fháil.
+unknown_arg	Argóint anaithnid: {arg}
+unknown_cmd	Ordú anaithnid: {arg}
+required	Argóint riachtanach ar iarraidh: {arg}
+bad_value	Luach neamhbhailí {value} le haghaidh {arg}
+conflict	Argóint chontrártha nó athráite: {arg}
+bad_args	Argóintí neamhbhailí don ordú
+bad_lang	Ní thacaítear leis an teanga seo: {value}
+bad_size	Úsáid slánuimhir neamh-dhiúltach agus an iarmhír dhénártha roghnach K, M nó G.
+bad_seed	Úsáid síol 64 giotán gan chomhartha i bhfoirm dheachúil nó heicsidheachúil.
+bad_ratio	Úsáid dóchúlacht chríochta idir 0 agus 1.
+bad_integer	Úsáid slánuimhir neamh-dhiúltach laistigh den raon ceadaithe.
+stdin_gpu	Tá comhad mapáilte riachtanach d’innill GPU. Úsáid auto nó simd do stdin.
+invalid_page	Méid neamhbhailí leathanaigh córais
+invalid_chunk	Méid neamhbhailí bloic don ghreille iarrtha
+size_overflow	Sáraíonn an méid an spás seoltaí a dtacaítear leis
+threads_error	Níorbh fhéidir na snáitheanna oibre a chumrú
+metal_missing	Níl gléas oiriúnach Metal le cuimhne aontaithe ar fáil
+vulkan_missing	Níl cuibheoir oiriúnach ríomha wgpu ar fáil
+backend_error	Theip ar an inneall ríomha
+invariant	Theip ar sheiceáil inmheánach comhsheasmhachta sonraí
+io_error	Earráid ionchuir nó aschuir
+file_missing	Níor aimsíodh an comhad nó an chomhadlann
+permission	Diúltaíodh cead rochtana
+allocation	Theip ar leithdháileadh cuimhne
+operation_failed	Theip ar an oibríocht
+query_error	Earráid fiosrúcháin i gcolún {column}: {detail}
+query_empty	Fiosrúchán folamh
+query_agg	Bhíothas ag súil le count nó stats(.path)
+query_trailing	Ionchur gan choinne ag an deireadh
+query_complex	Sáraíodh teorainn chastachta an fhiosrúcháin
+query_op	Bhíothas ag súil le hoibreoir comparáide
+query_type	Ní ghlacann an t-oibreoir leis an gcineál seo luacha liteartha
+query_field	Bhíothas ag súil le hainm réimse
+query_zero	Nialas breise ag tús uimhreach
+query_range	Uimhir lasmuigh den raon
+query_digit	Bhíothas ag súil le digit
+query_hex	Bhíothas ag súil le ceithre dhigit heicsidheachúla
+query_string	Teaghrán gan dúnadh
+query_escape	Seicheamh éalaithe ar iarraidh nó neamhbhailí
+query_unicode	Seicheamh éalaithe Unicode nó péire ionaid neamhbhailí
+query_control	Carachtar rialúcháin i dteaghrán
+query_expected	Bhíothas ag súil le {token}
+oracle_mismatch	ní hionann an toradh agus an toradh tagartha
+reference	Tagairt
+run	Rith
+generated	Gineadh {path} ({bytes} beart, síol {seed}, cóimheas truaillithe {ratio})
+panel	Staitisticí prism
+downstream_closed	Dhún an glacadóir an sruth aschuir
+route_scalar	Roghnaíodh an t-inneall scálach go sainráite
+route_simd	Roghnaíodh SIMD go sainráite
+route_metal	Roghnaíodh Metal go sainráite
+route_wgpu	Roghnaíodh wgpu/WGSL go sainráite
+route_small	Tá an t-ionchur faoi thairseach an GPU
+route_m5	Úsáideann Apple M5 Pro SIMD sa raon tomhaiste suas go 4 GiB
+route_large	Sroicheadh tairseach an GPU agus tá crua-earraí oiriúnacha ar fáil
+route_cpu	Níl GPU crua-earraí oiriúnach ar fáil, úsáidtear CPU SIMD
+route_stdin	Próiseáil srutha stdin le snáitheanna an LAP
+page_size	Méid leathanaigh
+file_bytes	Bearta ionchuir
+physical_chunks	Bloic fhisiciúla
+scan_ms	Am scanta (ms)
+total_ms	Am iomlán (ms)
+oracle_verified	Fíoraíodh an tagairt
+oracle_ms	Am na tagartha (ms)
+bytes_scanned	Bearta a scanadh
+chunks_processed	Bloic a próiseáladh
+tail_residue_bytes	Bearta sa chuid deiridh
+clean_quotes	Comharthaí athfhriotail gan éalú
+structural_chars	Carachtair struchtúracha
+record_newlines	Teorantóirí taifead
+records	Taifid
+unclosed_string_at_eof	Teaghrán gan dúnadh ag deireadh an chomhaid
+trailing_backslash_carry_at_eof	Éalú ar feitheamh ag deireadh an chomhaid
+backend	An t-inneall roghnaithe
+threads_used	Snáitheanna a úsáideadh
+scan_ms_runs	Amanna na scananna aonair (ms)
+scan_ms_min	Íos-am scanta (ms)
+scan_ms_median	Airmheán an ama scanta (ms)
+scan_ms_max	Uasam scanta (ms)
+selection_reason	Cúis an roghnaithe
+input_source	Foinse an ionchuir
+adapter	Cuibheoir
+adapter_backend	API an chuibheora
+adapter_is_software	Cuibheoir bogearraí
+mmap_ms	Am mapála (ms)
+sieve_or_kernel_ms	Am an réamhscagaire nó na heithne (ms)
+eval_reduce_ms	Measúnú agus laghdú (ms)
+io_write_ms	Am aschuir (ms)
+matched_records	Taifid a chomhlíon na coinníollacha
+rate_scope	Baintear úsáid as amanna an réamhscagaire, na heithne, an mheasúnaithe agus an laghdaithe chun na rátaí a ríomh.
+geometry	Leagan amach an ionchuir
+na	Neamhbhainteach
+yes	Tá
+no	Níl
+field_engine	Inneall iarrtha
+field_threads	Snáitheanna CPU iarrtha
+field_repeat	Scananna tomhaiste
+field_batch	Teorainn bhaisc GPU (MiB)
+positive_integer	Cuir isteach slánuimhir dheimhneach.

@@ -1,0 +1,131 @@
+app	Skeniranje tokova NDJSON uz poravnanje na stranice
+datagen	Stvara ponovljivu mješavinu ispravnih i neispravnih zapisa točno zadane veličine.
+scan	Skenira dovršenu datoteku. Dok je preslikana, sadržaj i duljina moraju ostati isti.
+query	Filtrira izvorne zapise NDJSON ili ih agregira. Za stdin izostavite putanju ili upišite -.
+usage	Uporaba
+commands	Naredbe
+options	Mogućnosti
+arguments	Argumenti
+default	Zadano
+values	Dopuštene vrijednosti
+help	Prikaži pomoć
+help_command	Prikaži pomoć za naredbu
+version	Prikaži verziju
+lang	Jezik pomoći i dijagnostike
+languages	Podržani jezici
+path	Ulazna datoteka. Za stdin upišite - ili izostavite putanju.
+query_expr	Izraz za filtriranje ili agregiranje zapisa
+output	Odredišna datoteka NDJSON
+target_bytes	Veličina izlaza u bajtovima ili binarnim jedinicama, npr. 64K, 4MiB ili 1GiB
+seed	Sjeme za SplitMix64 u decimalnom ili heksadekadskom zapisu
+dirty_ratio	Vjerojatnost doslovnog LF unutar navodnika
+gpu_threshold	Najmanja veličina datoteke za pokušaj uporabe hardverskog GPU-a u MiB (0 uvijek pokušava). Zadano je 64 MiB. Apple M5 Pro rabi SIMD do 4 GiB.
+chunk_mb	Ciljna veličina fizičkog bloka u MiB
+engine	Računski pozadinski sustav. auto rabi CPU SIMD za stdin, a za datoteke bira prema veličini.
+batch_mb	Gornja granica serije za GPU u MiB (zadano Metal 256, wgpu 32)
+stats	Piši vrijeme, raspored ulaza i dijagnostiku na stderr
+threads	Broj radnih dretvi CPU-a. Nula koristi dostupne jezgre.
+repeat	Broj mjerenih skeniranja istog preslikavanja
+verify_oracle	Usporedi svaki rezultat s neovisnom skalarnom implementacijom
+json	Ispiši strojno čitljivo izvješće skeniranja u JSON-u
+error	Pogreška
+hint_help	Za pomoć upotrijebite --help.
+unknown_arg	Nepoznat argument: {arg}
+unknown_cmd	Nepoznata naredba: {arg}
+required	Nedostaje obvezan argument: {arg}
+bad_value	Nevaljana vrijednost {value} za {arg}
+conflict	Proturječan ili ponovljen argument: {arg}
+bad_args	Nevaljani argumenti naredbe
+bad_lang	Nepodržan jezik: {value}
+bad_size	Upišite nenegativan cijeli broj uz neobvezatan binarni sufiks K, M ili G.
+bad_seed	Upišite 64-bitni cijeli broj bez predznaka u decimalnom ili heksadekadskom zapisu.
+bad_ratio	Upišite konačnu vjerojatnost od 0 do 1.
+bad_integer	Upišite nenegativan cijeli broj u dopuštenom rasponu.
+stdin_gpu	GPU zahtijeva preslikanu datoteku. Za stdin rabite auto ili simd.
+invalid_page	Nevaljana veličina sistemske stranice
+invalid_chunk	Nevaljana veličina bloka za zadanu mrežu
+size_overflow	Veličina prelazi podržani adresni prostor
+threads_error	Postavljanje radnih dretvi nije uspjelo
+metal_missing	Nema prikladnog uređaja Metal s objedinjenom memorijom
+vulkan_missing	Nema prikladnog računskog adaptera wgpu
+backend_error	Kvar pozadinskog računskog sustava
+invariant	Interna provjera dosljednosti podataka nije uspjela
+io_error	Ulazno-izlazna pogreška
+file_missing	Datoteka ili direktorij nije pronađen
+permission	Pristup odbijen
+allocation	Dodjela memorije nije uspjela
+operation_failed	Radnja nije uspjela
+query_error	Pogreška upita u stupcu {column}: {detail}
+query_empty	Prazan upit
+query_agg	Očekuje se count ili stats(.path)
+query_trailing	Neočekivani podaci na kraju
+query_complex	Prekoračena složenost upita
+query_op	Očekuje se operator usporedbe
+query_type	Operator ne prihvaća ovu vrstu literala
+query_field	Očekuje se naziv polja
+query_zero	Broj počinje suvišnom nulom
+query_range	Broj izvan raspona
+query_digit	Očekuje se znamenka
+query_hex	Očekuju se četiri heksadekadske znamenke
+query_string	Nezaključen niz
+query_escape	Nedostaje ili nije valjan izlazni slijed u nizu
+query_unicode	Nevaljan izlazni slijed Unicodea ili surogatni par
+query_control	Kontrolni znak u nizu
+query_expected	Očekuje se {token}
+oracle_mismatch	neslaganje sa skalarnom referencom
+reference	Referenca
+run	Izvođenje
+generated	Stvoreno {path} ({bytes} bajtova, sjeme {seed}, udio neispravnih {ratio})
+panel	Statistika alata prism
+downstream_closed	Izlaz prema potrošaču je zatvoren
+route_scalar	Izričito odabran skalarni način
+route_simd	Izričito odabran SIMD
+route_metal	Izričito odabran Metal
+route_wgpu	Izričito odabran wgpu/WGSL
+route_small	Ulaz je ispod praga za GPU
+route_m5	Apple M5 Pro rabi SIMD u izmjerenom rasponu do 4 GiB
+route_large	Dosegnut prag za GPU, hardver je prikladan
+route_cpu	Nema prikladnog hardverskog GPU-a, koristi se CPU SIMD
+route_stdin	Obrada toka stdin radnim dretvama CPU-a
+page_size	Veličina stranice
+file_bytes	Ulazni bajtovi
+physical_chunks	Fizički blokovi
+scan_ms	Vrijeme skeniranja (ms)
+total_ms	Ukupno vrijeme (ms)
+oracle_verified	Referenca provjerena
+oracle_ms	Vrijeme referentne izvedbe (ms)
+bytes_scanned	Skenirani bajtovi
+chunks_processed	Obrađeni blokovi
+tail_residue_bytes	Preostali bajtovi
+clean_quotes	Navodnici bez izlaznog znaka
+structural_chars	Strukturni znakovi
+record_newlines	Završeci zapisa
+records	Zapisi
+unclosed_string_at_eof	Nezaključen niz na kraju datoteke
+trailing_backslash_carry_at_eof	Nezaključen izlazni slijed na kraju datoteke
+backend	Odabrani pozadinski sustav
+threads_used	Korištene dretve
+scan_ms_runs	Vremena pojedinih skeniranja (ms)
+scan_ms_min	Najkraće skeniranje (ms)
+scan_ms_median	Medijan vremena skeniranja (ms)
+scan_ms_max	Najdulje skeniranje (ms)
+selection_reason	Razlog odabira
+input_source	Izvor ulaza
+adapter	Adapter
+adapter_backend	API adaptera
+adapter_is_software	Softverski adapter
+mmap_ms	Vrijeme preslikavanja (ms)
+sieve_or_kernel_ms	Vrijeme predsijanja ili jezgre (ms)
+eval_reduce_ms	Vrednovanje i redukcija (ms)
+io_write_ms	Vrijeme ispisa (ms)
+matched_records	Podudarni zapisi
+rate_scope	Brzine se temelje na vremenu predsijanja, jezgre, vrednovanja i redukcije.
+geometry	Raspored ulaza
+na	Nije primjenjivo
+yes	Da
+no	Ne
+field_engine	Zatraženi mehanizam
+field_threads	Zatražene dretve CPU-a
+field_repeat	Mjerena skeniranja
+field_batch	Ograničenje GPU paketa (MiB)
+positive_integer	Unesite pozitivan cijeli broj.

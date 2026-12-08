@@ -1,0 +1,131 @@
+app	NDJSON のバイト列をページ境界に合わせて走査
+datagen	指定サイズの正常レコードと不正形式のレコードを再現可能な形で生成します。
+scan	書き込みが完了したファイルを走査します。マッピング中は内容と長さを変更しないでください。
+query	NDJSON の元のレコードを抽出または集計します。パスの省略または - で標準入力を読みます。
+usage	使い方
+commands	コマンド
+options	オプション
+arguments	引数
+default	既定値
+values	指定できる値
+help	ヘルプを表示
+help_command	指定したコマンドのヘルプを表示
+version	バージョンを表示
+lang	ヘルプと診断の言語
+languages	対応言語
+path	入力ファイル。パスの省略または - で標準入力を読みます。
+query_expr	レコードの抽出または集計に使うクエリ式
+output	生成する NDJSON ファイルの出力先
+target_bytes	出力サイズ。バイト数または 64K、4MiB、1GiB などの二進単位で指定
+seed	十進数または十六進数の SplitMix64 シード
+dirty_ratio	引用符内にエスケープされていない LF を生成する確率
+gpu_threshold	GPU を試す最小ファイルサイズ（MiB）。0 で常に試します。既定は 64 MiB。Apple M5 Pro は 4 GiB まで SIMD を使います。
+chunk_mb	物理チャンクの目標サイズ（MiB）
+engine	計算バックエンド。auto は標準入力に CPU SIMD を使い、ファイルはサイズに応じて選択します。
+batch_mb	GPU バッチ上限（MiB）。既定は Metal が 256、wgpu が 32
+stats	時間、入力の構成、バックエンドの診断を標準エラーに出力
+threads	CPU ワーカースレッド数。0 で利用可能なコアを使います。
+repeat	同じマッピングで計測する走査回数
+verify_oracle	各結果を独立したスカラー参照実装と照合
+json	機械で処理できる JSON 形式で走査結果を出力
+error	エラー
+hint_help	詳しくは --help を参照してください。
+unknown_arg	不明な引数 {arg}
+unknown_cmd	不明なコマンド {arg}
+required	必須の引数 {arg} がありません
+bad_value	引数 {arg} の値 {value} は無効です
+conflict	引数の競合または重複 {arg}
+bad_args	コマンドの引数が無効です
+bad_lang	未対応の言語 {value}
+bad_size	非負整数を指定してください。二進単位 K、M、G を付けられます。
+bad_seed	十進数または十六進数で符号なし 64 ビットのシードを指定してください。
+bad_ratio	0 以上 1 以下の有限の確率を指定してください。
+bad_integer	範囲内の非負整数を指定してください。
+stdin_gpu	GPU にはマッピングされたファイルが必要です。標準入力では auto または simd を指定してください。
+invalid_page	システムのページサイズが無効です
+invalid_chunk	指定された格子に対してチャンクサイズが無効です
+size_overflow	アドレス空間に収まらないサイズです
+threads_error	ワーカースレッドを設定できません
+metal_missing	適切なユニファイドメモリ搭載 Metal デバイスがありません
+vulkan_missing	適切な wgpu 計算アダプターがありません
+backend_error	計算バックエンドで障害が発生しました
+invariant	内部データの整合性検査に失敗しました
+io_error	入出力エラー
+file_missing	ファイルまたはディレクトリが見つかりません
+permission	アクセスが拒否されました
+allocation	メモリを確保できません
+operation_failed	操作に失敗しました
+query_error	クエリの {column} 列目でエラー：{detail}
+query_empty	クエリが空です
+query_agg	count または stats(.path) が必要です
+query_trailing	末尾に予期しない入力があります
+query_complex	クエリの複雑さが上限を超えました
+query_op	比較演算子が必要です
+query_type	この演算子ではこの型のリテラルを使えません
+query_field	フィールド名が必要です
+query_zero	数値の先頭に余分なゼロがあります
+query_range	数値が範囲外です
+query_digit	数字が必要です
+query_hex	十六進数字が 4 桁必要です
+query_string	文字列が閉じていません
+query_escape	文字列のエスケープが不足しているか無効です
+query_unicode	Unicode エスケープまたはサロゲートペアが無効です
+query_control	文字列に制御文字があります
+query_expected	{token} が必要です
+oracle_mismatch	スカラー参照結果と一致しません
+reference	参照値
+run	実行回
+generated	{path} を生成しました（{bytes} バイト、シード {seed}、不正形式の割合 {ratio}）
+panel	prism 実行統計
+downstream_closed	出力先が閉じられました
+route_scalar	スカラーを明示的に指定
+route_simd	SIMD を明示的に指定
+route_metal	Metal を明示的に指定
+route_wgpu	wgpu/WGSL を明示的に指定
+route_small	入力が GPU のしきい値未満
+route_m5	Apple M5 Pro は計測済みの 4 GiB まで SIMD を使用
+route_large	GPU のしきい値に達し、適切なハードウェアを検出
+route_cpu	適切な GPU がないため CPU SIMD を使用
+route_stdin	CPU ワーカーで標準入力をストリーム処理
+page_size	ページサイズ
+file_bytes	入力バイト数
+physical_chunks	物理チャンク数
+scan_ms	走査時間（ms）
+total_ms	合計時間（ms）
+oracle_verified	参照値との照合済み
+oracle_ms	参照実装の時間（ms）
+bytes_scanned	走査済みバイト数
+chunks_processed	処理済みチャンク数
+tail_residue_bytes	末尾の残りバイト数
+clean_quotes	エスケープされていない引用符の数
+structural_chars	構造文字数
+record_newlines	レコード終端記号数
+records	レコード数
+unclosed_string_at_eof	ファイル末尾で閉じていない文字列
+trailing_backslash_carry_at_eof	ファイル末尾に続くエスケープ
+backend	選択したバックエンド
+threads_used	使用ワーカー数
+scan_ms_runs	各回の走査時間（ms）
+scan_ms_min	最短走査時間（ms）
+scan_ms_median	走査時間の中央値（ms）
+scan_ms_max	最長走査時間（ms）
+selection_reason	選択理由
+input_source	入力元
+adapter	アダプター
+adapter_backend	アダプター API
+adapter_is_software	ソフトウェアアダプター
+mmap_ms	マッピング時間（ms）
+sieve_or_kernel_ms	絞り込みまたはカーネルの時間（ms）
+eval_reduce_ms	評価とリダクションの時間（ms）
+io_write_ms	出力時間（ms）
+matched_records	一致したレコード数
+rate_scope	速度は絞り込み、カーネル、評価、リダクションの時間から算出します。
+geometry	入力の構成
+na	該当なし
+yes	はい
+no	いいえ
+field_engine	指定エンジン
+field_threads	指定 CPU ワーカー数
+field_repeat	計測スキャン回数
+field_batch	GPU バッチ上限（MiB）
+positive_integer	正の整数を入力してください。

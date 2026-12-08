@@ -1,0 +1,131 @@
+app	Escaneig de fluxos de bytes NDJSON amb alineació de pàgina
+datagen	Genera una barreja reproduïble de registres vàlids i malmesos amb la mida exacta indicada.
+scan	Escaneja un fitxer acabat d’escriure. Mantingueu-ne el contingut i la mida mentre està mapat.
+query	Filtra els registres NDJSON originals o els agrega. Per llegir de stdin, ometeu el camí o feu servir -.
+usage	Ús
+commands	Ordres
+options	Opcions
+arguments	Arguments
+default	Per defecte
+values	Valors admesos
+help	Mostra l’ajuda
+help_command	Mostra l’ajuda d’una ordre
+version	Mostra la versió
+lang	Llengua de l’ajuda i dels diagnòstics
+languages	Llengües disponibles
+path	Fitxer d’entrada. Useu - o ometeu el camí per llegir de stdin.
+query_expr	Expressió de consulta per filtrar o agregar registres
+output	Destinació del fitxer NDJSON generat
+target_bytes	Mida de sortida en bytes o unitats binàries, com 64K, 4MiB o 1GiB
+seed	Llavor de SplitMix64 en decimal o hexadecimal
+dirty_ratio	Probabilitat d’un LF sense escapar dins una cadena entre cometes
+gpu_threshold	Mida mínima del fitxer en MiB per provar una GPU física (0 la prova sempre). Per defecte 64 MiB. L’Apple M5 Pro usa SIMD fins a 4 GiB.
+chunk_mb	Mida objectiu del bloc físic en MiB
+engine	Motor de càlcul. auto usa SIMD de CPU per a stdin i tria el maquinari segons la mida del fitxer.
+batch_mb	Límit del lot de GPU en MiB (per defecte 256 per a Metal i 32 per a wgpu)
+stats	Escriu els temps, la disposició de l’entrada i els diagnòstics del motor a stderr
+threads	Fils de treball de la CPU. Amb zero s’utilitzen els nuclis disponibles.
+repeat	Nombre d’escanejos cronometrats sobre el mateix mapatge
+verify_oracle	Verifica cada resultat amb la implementació escalar de referència
+json	Escriu un informe d’escaneig en JSON llegible per màquina
+error	Error
+hint_help	Per obtenir ajuda, feu servir --help.
+unknown_arg	Argument desconegut: {arg}
+unknown_cmd	Ordre desconeguda: {arg}
+required	Falta l’argument obligatori: {arg}
+bad_value	El valor {value} no és vàlid per a {arg}
+conflict	Argument incompatible o repetit: {arg}
+bad_args	Arguments de l’ordre no vàlids
+bad_lang	Llengua no disponible: {value}
+bad_size	Useu un enter no negatiu, amb el sufix binari opcional K, M o G.
+bad_seed	Useu una llavor de 64 bits sense signe, en decimal o hexadecimal.
+bad_ratio	Introduïu una probabilitat finita entre 0 i 1.
+bad_integer	Useu un enter no negatiu dins l’interval admès.
+stdin_gpu	Els motors GPU necessiten un fitxer mapat. Per a stdin, useu auto o simd.
+invalid_page	Mida de pàgina del sistema no vàlida
+invalid_chunk	Mida de bloc no vàlida per a la graella indicada
+size_overflow	La mida supera l’espai d’adreces admès
+threads_error	No s’han pogut configurar els fils de treball
+metal_missing	No hi ha cap dispositiu Metal adequat amb memòria unificada
+vulkan_missing	No hi ha cap adaptador de càlcul wgpu adequat
+backend_error	Ha fallat el motor de càlcul
+invariant	Ha fallat la verificació interna de coherència de dades
+io_error	Error d’entrada o sortida
+file_missing	No s’ha trobat el fitxer o directori
+permission	Permís denegat
+allocation	Ha fallat l’assignació de memòria
+operation_failed	Ha fallat l’operació
+query_error	Error de consulta a la columna {column}: {detail}
+query_empty	Consulta buida
+query_agg	S’esperava count o stats(.path)
+query_trailing	Entrada inesperada al final
+query_complex	S’ha superat el límit de complexitat de la consulta
+query_op	S’esperava un operador de comparació
+query_type	L’operador no admet aquest tipus de literal
+query_field	S’esperava un nom de camp
+query_zero	Zero inicial en un nombre
+query_range	Nombre fora de l’interval
+query_digit	S’esperava un dígit
+query_hex	S’esperaven quatre dígits hexadecimals
+query_string	Cadena sense tancar
+query_escape	Seqüència d’escapament absent o no vàlida
+query_unicode	Seqüència d’escapament Unicode o parell substitut no vàlid
+query_control	Caràcter de control dins la cadena
+query_expected	S’esperava {token}
+oracle_mismatch	discrepància amb la referència
+reference	Referència
+run	Execució
+generated	S’ha generat {path} ({bytes} bytes, llavor {seed}, proporció de malmesos {ratio})
+panel	Estadístiques de prism
+downstream_closed	El destinatari ha tancat la sortida
+route_scalar	Selecció explícita del motor escalar
+route_simd	Selecció explícita de SIMD
+route_metal	Selecció explícita de Metal
+route_wgpu	Selecció explícita de wgpu/WGSL
+route_small	Entrada per sota del llindar de GPU
+route_m5	L’Apple M5 Pro usa SIMD en l’interval mesurat fins a 4 GiB
+route_large	S’ha arribat al llindar de GPU amb maquinari adequat
+route_cpu	No hi ha GPU física adequada, s’usa SIMD de CPU
+route_stdin	Processament de stdin en flux amb fils de CPU
+page_size	Mida de pàgina
+file_bytes	Bytes d’entrada
+physical_chunks	Blocs físics
+scan_ms	Temps d’escaneig (ms)
+total_ms	Temps total (ms)
+oracle_verified	Referència verificada
+oracle_ms	Temps de referència (ms)
+bytes_scanned	Bytes escanejats
+chunks_processed	Blocs processats
+tail_residue_bytes	Bytes residuals
+clean_quotes	Cometes sense escapar
+structural_chars	Caràcters estructurals
+record_newlines	Terminadors de registre
+records	Registres
+unclosed_string_at_eof	Cadena sense tancar al final del fitxer
+trailing_backslash_carry_at_eof	Escapament pendent al final del fitxer
+backend	Motor seleccionat
+threads_used	Fils utilitzats
+scan_ms_runs	Temps dels escanejos individuals (ms)
+scan_ms_min	Temps mínim d’escaneig (ms)
+scan_ms_median	Mediana del temps d’escaneig (ms)
+scan_ms_max	Temps màxim d’escaneig (ms)
+selection_reason	Motiu de la selecció
+input_source	Font d’entrada
+adapter	Adaptador
+adapter_backend	API de l’adaptador
+adapter_is_software	Adaptador de programari
+mmap_ms	Temps de mapatge (ms)
+sieve_or_kernel_ms	Temps de prefiltratge o nucli (ms)
+eval_reduce_ms	Avaluació i reducció (ms)
+io_write_ms	Temps de sortida (ms)
+matched_records	Registres coincidents
+rate_scope	Les taxes es calculen amb els temps de prefiltratge, nucli, avaluació i reducció.
+geometry	Disposició de l’entrada
+na	No aplicable
+yes	Sí
+no	No
+field_engine	Motor sol·licitat
+field_threads	Fils de CPU sol·licitats
+field_repeat	Escaneigs cronometrats
+field_batch	Límit del lot de GPU (MiB)
+positive_integer	Introduïu un enter positiu.

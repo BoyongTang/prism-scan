@@ -1,0 +1,131 @@
+app	סריקת זרמי בתים בפורמט NDJSON תוך יישור לגבולות דפי הזיכרון
+datagen	יצירת קובץ בגודל מדויק עם תערובת ניתנת לשחזור של רשומות תקינות ופגומות.
+scan	סריקת קובץ שכתיבתו הסתיימה. יש לשמור על תוכנו ועל אורכו קבועים כל עוד הוא ממופה לזיכרון.
+query	סינון רשומות NDJSON המקוריות או חישוב ערכים מצטברים. לקריאה מהקלט התקני אפשר להשמיט את הנתיב או לציין -.
+usage	שימוש
+commands	פקודות
+options	אפשרויות
+arguments	ארגומנטים
+default	ברירת מחדל
+values	ערכים מותרים
+help	הצגת עזרה
+help_command	הצגת עזרה לפקודה
+version	הצגת הגרסה
+lang	שפת העזרה והודעות האבחון
+languages	שפות נתמכות
+path	קובץ קלט. לקריאה מהקלט התקני אפשר להשמיט את הנתיב או לציין -.
+query_expr	ביטוי שאילתה לסינון רשומות או לחישוב ערכים מצטברים
+output	נתיב היעד של קובץ ה־NDJSON שייווצר
+target_bytes	גודל הפלט בבתים או ביחידות בינריות, למשל 64K,‏ 4MiB או 1GiB
+seed	זרע עבור SplitMix64 בכתיב עשרוני או הקסדצימלי
+dirty_ratio	ההסתברות למעבר שורה LF ללא תו מילוט בתוך מחרוזת במירכאות
+gpu_threshold	גודל הקובץ המזערי ביחידות MiB לניסיון שימוש במעבד גרפי פיזי (0 לכל גודל). ברירת המחדל היא 64 MiB. ב־Apple M5 Pro נעשה שימוש ב־SIMD עד 4 GiB כולל.
+chunk_mb	גודל היעד של מקטע פיזי ביחידות MiB
+engine	מנוע החישוב. במצב auto נעשה שימוש ב־SIMD של המעבד עבור קלט תקני, והחומרה נבחרת לפי גודל הקובץ.
+batch_mb	גודל מרבי לאצווה במעבד הגרפי ביחידות MiB (ברירת המחדל היא 256 ב־Metal ו־32 ב־wgpu)
+stats	כתיבת זמני הריצה, פריסת הקלט ונתוני האבחון של המנוע אל stderr
+threads	מספר תהליכוני העבודה במעבד. הערך אפס משתמש בליבות הזמינות.
+repeat	מספר הסריקות שזמנן נמדד באותו מיפוי לזיכרון
+verify_oracle	אימות כל תוצאה מול מימוש ייחוס סקלרי בלתי תלוי
+json	כתיבת דוח סריקה בפורמט JSON לעיבוד ממוחשב
+error	שגיאה
+hint_help	לעזרה יש להשתמש ב־--help.
+unknown_arg	ארגומנט לא מוכר: {arg}
+unknown_cmd	פקודה לא מוכרת: {arg}
+required	ארגומנט נדרש חסר: {arg}
+bad_value	הערך {value} אינו תקין עבור {arg}
+conflict	ארגומנט מתנגש או חוזר: {arg}
+bad_args	ארגומנטים לא תקינים לפקודה
+bad_lang	השפה אינה נתמכת: {value}
+bad_size	יש להזין מספר שלם אי־שלילי, עם סיומת בינרית אופציונלית K,‏ M או G.
+bad_seed	יש להזין זרע ללא סימן ברוחב 64 סיביות, בכתיב עשרוני או הקסדצימלי.
+bad_ratio	יש להזין הסתברות סופית בין 0 ל־1.
+bad_integer	יש להזין מספר שלם אי־שלילי בטווח המותר.
+stdin_gpu	מנועי GPU דורשים קובץ ממופה לזיכרון. לקריאה מהקלט התקני יש להשתמש ב־auto או ב־simd.
+invalid_page	גודל דף המערכת אינו תקין
+invalid_chunk	גודל המקטע אינו תקין עבור הרשת המבוקשת
+size_overflow	הגודל חורג ממרחב הכתובות הנתמך
+threads_error	הגדרת תהליכוני העבודה נכשלה
+metal_missing	לא נמצא התקן Metal מתאים עם זיכרון מאוחד
+vulkan_missing	לא נמצא מתאם חישוב מתאים ל־wgpu
+backend_error	כשל במנוע החישוב
+invariant	בדיקת עקביות הנתונים הפנימית נכשלה
+io_error	שגיאת קלט/פלט
+file_missing	הקובץ או התיקייה לא נמצאו
+permission	הגישה נדחתה
+allocation	הקצאת הזיכרון נכשלה
+operation_failed	הפעולה נכשלה
+query_error	שגיאה בשאילתה בעמודה {column}: {detail}
+query_empty	שאילתה ריקה
+query_agg	נדרש count או stats(.path)
+query_trailing	קלט לא צפוי בסוף השאילתה
+query_complex	השאילתה חורגת ממגבלת המורכבות
+query_op	נדרש אופרטור השוואה
+query_type	האופרטור אינו תומך בסוג הערך המילולי הזה
+query_field	נדרש שם שדה
+query_zero	אפס מוביל במספר
+query_range	המספר מחוץ לטווח
+query_digit	נדרשת ספרה
+query_hex	נדרשות ארבע ספרות הקסדצימליות
+query_string	מחרוזת שלא נסגרה
+query_escape	רצף מילוט חסר או לא תקין במחרוזת
+query_unicode	רצף מילוט של Unicode או זוג תחליפים לא תקין
+query_control	תו בקרה במחרוזת
+query_expected	נדרש {token}
+oracle_mismatch	התוצאה שונה מתוצאת הייחוס
+reference	ייחוס
+run	הרצה
+generated	נוצר {path} ({bytes} בתים, זרע {seed}, שיעור רשומות פגומות {ratio})
+panel	נתוני הביצועים של prism
+downstream_closed	התהליך המקבל סגר את זרם הפלט
+route_scalar	המנוע הסקלרי נבחר במפורש
+route_simd	SIMD נבחר במפורש
+route_metal	Metal נבחר במפורש
+route_wgpu	wgpu/WGSL נבחר במפורש
+route_small	גודל הקלט נמוך מסף השימוש במעבד הגרפי
+route_m5	ב־Apple M5 Pro נעשה שימוש ב־SIMD בטווח שנמדד עד 4 GiB
+route_large	גודל הקלט הגיע לסף השימוש במעבד הגרפי וחומרה מתאימה זמינה
+route_cpu	אין מעבד גרפי פיזי מתאים. נעשה שימוש ב־SIMD של המעבד המרכזי.
+route_stdin	עיבוד זרם הקלט התקני באמצעות תהליכוני המעבד המרכזי
+page_size	גודל דף
+file_bytes	מספר הבתים בקלט
+physical_chunks	מקטעים פיזיים
+scan_ms	זמן סריקה (ms)
+total_ms	זמן כולל (ms)
+oracle_verified	התוצאה אומתה מול הייחוס
+oracle_ms	זמן הרצת הייחוס (ms)
+bytes_scanned	בתים שנסרקו
+chunks_processed	מקטעים שעובדו
+tail_residue_bytes	בתים שנותרו בסוף
+clean_quotes	מירכאות ללא תו מילוט
+structural_chars	תווי מבנה
+record_newlines	מפרידי רשומות
+records	רשומות
+unclosed_string_at_eof	מחרוזת שלא נסגרה בסוף הקובץ
+trailing_backslash_carry_at_eof	תו מילוט תלוי בסוף הקובץ
+backend	מנוע החישוב שנבחר
+threads_used	תהליכוני עבודה שהופעלו
+scan_ms_runs	זמני הסריקות הבודדות (ms)
+scan_ms_min	זמן סריקה מזערי (ms)
+scan_ms_median	חציון זמני הסריקה (ms)
+scan_ms_max	זמן סריקה מרבי (ms)
+selection_reason	סיבת הבחירה
+input_source	מקור הקלט
+adapter	מתאם
+adapter_backend	ממשק התכנות של המתאם
+adapter_is_software	מתאם תוכנה
+mmap_ms	זמן המיפוי לזיכרון (ms)
+sieve_or_kernel_ms	זמן הסינון הראשוני או גרעין החישוב (ms)
+eval_reduce_ms	הערכה וצמצום (ms)
+io_write_ms	זמן כתיבת הפלט (ms)
+matched_records	רשומות תואמות
+rate_scope	הקצבים מחושבים לפי זמני הסינון הראשוני, הרצת גרעין החישוב, ההערכה והצמצום.
+geometry	פריסת הקלט
+na	לא ישים
+yes	כן
+no	לא
+field_engine	המנוע המבוקש
+field_threads	תהליכוני CPU מבוקשים
+field_repeat	סריקות מתוזמנות
+field_batch	מגבלת אצוות GPU ‏(MiB)
+positive_integer	יש להזין מספר שלם חיובי.

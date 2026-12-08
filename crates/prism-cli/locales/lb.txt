@@ -1,0 +1,131 @@
+app	Scanne vun NDJSON-Bytestréim mat Ausriichtung op Späichersäiten
+datagen	Erstellt eng reproduzéierbar Mëschung aus valabelen a beschiedegten Datesätz mat der genee uginner Gréisst.
+scan	Scannt e fäerdeg geschriwwene Fichier. Wärend der Späicherabbildung mussen Inhalt a Längt stabil bleiwen.
+query	Filtert déi ursprénglech NDJSON-Datesätz oder faasst se zesummen. Fir stdin de Wee ewechloossen oder - uginn.
+usage	Benotzung
+commands	Befeeler
+options	Optiounen
+arguments	Argumenter
+default	Standard
+values	Erlaabt Wäerter
+help	Hëllef weisen
+help_command	Hëllef fir e Befeel weisen
+version	Versioun weisen
+lang	Sprooch fir Hëllef an Diagnos
+languages	Ënnerstëtzt Sproochen
+path	Inputfichier. Fir stdin ze liesen, - uginn oder de Wee ewechloossen.
+query_expr	Ausdrock fir Datesätz ze filteren oder zesummenzefaassen
+output	Zil fir de generéierten NDJSON-Fichier
+target_bytes	Gréisst vun der Ausgab a Bytes oder binären Eenheeten, z. B. 64K, 4MiB oder 1GiB
+seed	Startwäert fir SplitMix64 an Dezimal- oder Hexadezimalform
+dirty_ratio	Warscheinlechkeet vun engem net maskéierten LF an enger Zeecheketten tëschent Gänseféisercher
+gpu_threshold	Mindestgréisst a MiB fir eng Hardware-GPU ze probéieren (0 probéiert ëmmer). Standard 64 MiB. Apple M5 Pro benotzt SIMD bis 4 GiB.
+chunk_mb	Ugestrieft Gréisst vum physesche Block a MiB
+engine	Rechemotor. auto benotzt CPU SIMD fir stdin a wielt d’Hardware no der Fichiersgréisst.
+batch_mb	Limit pro GPU-Pak a MiB (Standard Metal 256, wgpu 32)
+stats	Zäiten, Inputopdeelung an Diagnos vum Rechemotor op stderr schreiwen
+threads	CPU-Aarbechtsthreads. Null benotzt déi disponibel Kären.
+repeat	Zuel vun de gemoossene Scans op därselwechter Späicherabbildung
+verify_oracle	All Resultat mat der onofhängeger skalarer Referenz vergläichen
+json	E maschinneliesbare Scanbericht als JSON ausginn
+error	Feeler
+hint_help	Fir Hëllef --help benotzen.
+unknown_arg	Onbekannt Argument: {arg}
+unknown_cmd	Onbekannte Befeel: {arg}
+required	Obligatorescht Argument feelt: {arg}
+bad_value	Ongëltege Wäert {value} fir {arg}
+conflict	Widderspréchlecht oder widderhollt Argument: {arg}
+bad_args	Ongëlteg Argumenter fir de Befeel
+bad_lang	Sprooch gëtt net ënnerstëtzt: {value}
+bad_size	Eng net negativ ganz Zuel uginn, fakultativ mat K, M oder G als binäre Suffix.
+bad_seed	En 64-Bit-Startwäert ouni Virzeechen an Dezimal- oder Hexadezimalform uginn.
+bad_ratio	Eng endlech Warscheinlechkeet tëschent 0 an 1 uginn.
+bad_integer	Eng net negativ ganz Zuel am erlaabte Beräich uginn.
+stdin_gpu	GPU-Motore brauchen e Fichier, deen am Späicher ofgebilt ass. Fir stdin auto oder simd benotzen.
+invalid_page	Ongëlteg Systemssäitegréisst
+invalid_chunk	Ongëlteg Blockgréisst fir dat gewënscht Raster
+size_overflow	D’Gréisst iwwerschreit den ënnerstëtzten Adressraum
+threads_error	D’Aarbechtsthreads konnte net konfiguréiert ginn
+metal_missing	Kee passend Metal-Apparat mat gemeinsamem Späicher
+vulkan_missing	Kee passende wgpu-Rechenadapter
+backend_error	Feeler am Rechemotor
+invariant	Déi intern Kontroll vun der Datekonsistenz ass feelgeschloen
+io_error	Input-/Outputfeeler
+file_missing	Fichier oder Verzeechnes net fonnt
+permission	Zougrëff refuséiert
+allocation	D’Späicherzoudeelung ass feelgeschloen
+operation_failed	D’Operatioun ass feelgeschloen
+query_error	Feeler an der Ufro an der Kolonn {column}: {detail}
+query_empty	Eidel Ufro
+query_agg	count oder stats(.path) erwaart
+query_trailing	Onerwaarten Input um Enn
+query_complex	D’Komplexitéitslimit fir d’Ufro ass iwwerschratt
+query_op	E Vergläichsoperateur gouf erwaart
+query_type	Den Operateur ënnerstëtzt dëse Literaltyp net
+query_field	E Feldnumm gouf erwaart
+query_zero	Eng Null um Ufank vun enger Zuel
+query_range	Zuel baussent dem Beräich
+query_digit	Eng Ziffer gouf erwaart
+query_hex	Véier hexadezimal Ziffere goufen erwaart
+query_string	Net ofgeschlosse Zeecheketten
+query_escape	Feelegend oder ongëlteg Escape-Sequenz
+query_unicode	Ongëlteg Unicode-Escape-Sequenz oder ongëltegt Surrogatpuer
+query_control	Steierzeechen an der Zeecheketten
+query_expected	{token} gouf erwaart
+oracle_mismatch	Ofwäichung vun der Referenz
+reference	Referenz
+run	Duerchlaf
+generated	{path} gouf erstallt ({bytes} Bytes, Startwäert {seed}, Undeel beschiedegter Datesätz {ratio})
+panel	prism-Statistiken
+downstream_closed	Den Empfänger huet den Output zougemaach
+route_scalar	Skalare Motor explizitt gewielt
+route_simd	SIMD explizitt gewielt
+route_metal	Metal explizitt gewielt
+route_wgpu	wgpu/WGSL explizitt gewielt
+route_small	Input ënnert dem GPU-Schwellwäert
+route_m5	Apple M5 Pro benotzt SIMD am gemoossene Beräich bis 4 GiB
+route_large	GPU-Schwellwäert erreecht, passend Hardware verfügbar
+route_cpu	Keng passend Hardware-GPU, CPU SIMD gëtt benotzt
+route_stdin	De stdin-Stroum gëtt mat CPU-Threads verschafft
+page_size	Säitegréisst
+file_bytes	Inputbytes
+physical_chunks	Physesch Bléck
+scan_ms	Scanzäit (ms)
+total_ms	Gesamtzäit (ms)
+oracle_verified	Referenz iwwerpréift
+oracle_ms	Referenzzäit (ms)
+bytes_scanned	Gescannte Bytes
+chunks_processed	Verschaffte Bléck
+tail_residue_bytes	Reschtbytes
+clean_quotes	Net maskéiert Gänseféisercher
+structural_chars	Strukturzeechen
+record_newlines	Ennmarke vun den Datesätz
+records	Datesätz
+unclosed_string_at_eof	Net ofgeschlosse Zeecheketten um Enn vum Fichier
+trailing_backslash_carry_at_eof	Onofgeschlosse Maskéierung um Enn vum Fichier
+backend	Gewielte Motor
+threads_used	Benotzt Threads
+scan_ms_runs	Zäite vun den eenzele Scans (ms)
+scan_ms_min	Kierzst Scanzäit (ms)
+scan_ms_median	Median vun der Scanzäit (ms)
+scan_ms_max	Längst Scanzäit (ms)
+selection_reason	Grond fir d’Auswiel
+input_source	Inputquell
+adapter	Adapter
+adapter_backend	Adapter-API
+adapter_is_software	Softwareadapter
+mmap_ms	Zäit fir d’Späicherabbildung (ms)
+sieve_or_kernel_ms	Zäit fir Virfilter oder Kär (ms)
+eval_reduce_ms	Evaluatioun a Reduktioun (ms)
+io_write_ms	Ausgabzäit (ms)
+matched_records	Passend Datesätz
+rate_scope	D’Rate ginn aus den Zäite fir de Virfilter, de Kär, d’Evaluatioun an d’Reduktioun berechent.
+geometry	Opdeelung vum Input
+na	Net uwennbar
+yes	Jo
+no	Nee
+field_engine	Ugefrote Motor
+field_threads	Ugefrote CPU-Threads
+field_repeat	Gemoosse Scannen
+field_batch	GPU-Batchlimit (MiB)
+positive_integer	Gitt eng positiv ganz Zuel an.

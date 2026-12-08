@@ -1,0 +1,131 @@
+app	Pagal atminties puslapius lygiuotų NDJSON baitų srautų nuskaitymas
+datagen	Sukuria tiksliai nurodyto dydžio atkartojamą taisyklingų ir pažeistų įrašų rinkinį.
+scan	Nuskaito baigtą rašyti failą. Kol failas susietas su atmintimi, nekeiskite jo turinio ir ilgio.
+query	Filtruoja pradinius NDJSON įrašus arba juos agreguoja. Norėdami skaityti iš stdin, praleiskite kelią arba nurodykite -.
+usage	Naudojimas
+commands	Komandos
+options	Parinktys
+arguments	Argumentai
+default	Numatytoji reikšmė
+values	Leidžiamos reikšmės
+help	Rodyti žinyną
+help_command	Rodyti komandos žinyną
+version	Rodyti versiją
+lang	Žinyno ir diagnostikos kalba
+languages	Palaikomos kalbos
+path	Įvesties failas. Skaitymui iš stdin nurodykite - arba praleiskite kelią.
+query_expr	Užklausos išraiška įrašams filtruoti arba agreguoti
+output	Kuriamo NDJSON failo vieta
+target_bytes	Išvesties dydis baitais arba dvejetainiais vienetais, pvz., 64K, 4MiB ar 1GiB
+seed	SplitMix64 pradinė reikšmė dešimtainiu arba šešioliktainiu formatu
+dirty_ratio	Tiesioginio LF tikimybė eilutėje tarp kabučių
+gpu_threshold	Mažiausias failo dydis MiB, nuo kurio bandomas aparatinis GPU (0 bando visada). Numatyta 64 MiB. Apple M5 Pro iki 4 GiB naudoja SIMD.
+chunk_mb	Siekiamas fizinio bloko dydis MiB
+engine	Skaičiavimo posistemė. auto naudoja CPU SIMD skaitymui iš stdin, o failams parenka posistemę pagal dydį.
+batch_mb	GPU paketo riba MiB (numatyta Metal 256, wgpu 32)
+stats	Rašyti laikus, įvesties išdėstymą ir posistemės diagnostiką į stderr
+threads	CPU darbinių gijų skaičius. Nulis reiškia visus prieinamus branduolius.
+repeat	Matuojamų to paties atminties susiejimo nuskaitymų skaičius
+verify_oracle	Tikrinti kiekvieną rezultatą pagal nepriklausomą skaliarinę realizaciją
+json	Pateikti kompiuteriu skaitomą nuskaitymo ataskaitą JSON formatu
+error	Klaida
+hint_help	Norėdami gauti pagalbos naudokite --help.
+unknown_arg	Nežinomas argumentas: {arg}
+unknown_cmd	Nežinoma komanda: {arg}
+required	Trūksta privalomo argumento: {arg}
+bad_value	Netinkama argumento {arg} reikšmė: {value}
+conflict	Nesuderinamas arba pakartotas argumentas: {arg}
+bad_args	Netinkami komandos argumentai
+bad_lang	Nepalaikoma kalba: {value}
+bad_size	Įveskite neneigiamą sveikąjį skaičių, prireikus pridėkite dvejetainių vienetų priesagą K, M arba G.
+bad_seed	Naudokite 64 bitų beženklę pradinę reikšmę dešimtainiu arba šešioliktainiu formatu.
+bad_ratio	Nurodykite baigtinę tikimybę nuo 0 iki 1.
+bad_integer	Įveskite leidžiamo intervalo neneigiamą sveikąjį skaičių.
+stdin_gpu	GPU reikia su atmintimi susieto failo. Skaitymui iš stdin naudokite auto arba simd.
+invalid_page	Netinkamas sistemos puslapio dydis
+invalid_chunk	Netinkamas bloko dydis nurodytam tinkleliui
+size_overflow	Dydis viršija palaikomą adresų erdvę
+threads_error	Nepavyko sukonfigūruoti darbinių gijų
+metal_missing	Nėra tinkamo Metal įrenginio su bendrąja atmintimi
+vulkan_missing	Nėra tinkamo wgpu skaičiavimo adapterio
+backend_error	Skaičiavimo posistemės klaida
+invariant	Vidinė duomenų vientisumo patikra nepavyko
+io_error	Įvesties arba išvesties klaida
+file_missing	Failas arba katalogas nerastas
+permission	Prieiga uždrausta
+allocation	Nepavyko skirti atminties
+operation_failed	Operacija nepavyko
+query_error	Užklausos klaida {column} stulpelyje: {detail}
+query_empty	Tuščia užklausa
+query_agg	Tikėtasi count arba stats(.path)
+query_trailing	Netikėta įvestis pabaigoje
+query_complex	Viršyta užklausos sudėtingumo riba
+query_op	Tikėtasi palyginimo operatoriaus
+query_type	Operatorius nepriima šio tipo literalo
+query_field	Tikėtasi lauko pavadinimo
+query_zero	Skaičiaus pradžioje perteklinis nulis
+query_range	Skaičius už leistino intervalo
+query_digit	Tikėtasi skaitmens
+query_hex	Tikėtasi keturių šešioliktainių skaitmenų
+query_string	Neužbaigta eilutė
+query_escape	Trūksta kaitos sekos arba ji netinkama
+query_unicode	Netinkama Unicode kaitos seka arba surogatinė pora
+query_control	Valdymo ženklas eilutėje
+query_expected	Tikėtasi {token}
+oracle_mismatch	rezultatas nesutampa su etaloniniu
+reference	Etalonas
+run	Vykdymas
+generated	Sukurta {path} ({bytes} baitų, pradinė reikšmė {seed}, pažeistų įrašų dalis {ratio})
+panel	prism statistika
+downstream_closed	Išvesties gavėjas uždarė srautą
+route_scalar	Aiškiai pasirinkta skaliarinė posistemė
+route_simd	Aiškiai pasirinkta SIMD
+route_metal	Aiškiai pasirinkta Metal
+route_wgpu	Aiškiai pasirinkta wgpu/WGSL
+route_small	Įvestis nesiekia GPU slenksčio
+route_m5	Apple M5 Pro išmatuotame intervale iki 4 GiB naudoja SIMD
+route_large	Pasiektas GPU slenkstis ir rasta tinkama aparatinė įranga
+route_cpu	Nėra tinkamo aparatinio GPU, naudojamas CPU SIMD
+route_stdin	stdin srautą apdoroja CPU darbinės gijos
+page_size	Puslapio dydis
+file_bytes	Įvesties baitai
+physical_chunks	Fiziniai blokai
+scan_ms	Nuskaitymo laikas (ms)
+total_ms	Bendras laikas (ms)
+oracle_verified	Atitiktis etalonui patikrinta
+oracle_ms	Etalono laikas (ms)
+bytes_scanned	Nuskaityti baitai
+chunks_processed	Apdoroti blokai
+tail_residue_bytes	Likučio baitai
+clean_quotes	Neekranuotos kabutės
+structural_chars	Struktūriniai ženklai
+record_newlines	Įrašų pabaigos ženklai
+records	Įrašai
+unclosed_string_at_eof	Neužbaigta eilutė failo pabaigoje
+trailing_backslash_carry_at_eof	Nebaigta kaitos seka failo pabaigoje
+backend	Pasirinkta posistemė
+threads_used	Naudotos gijos
+scan_ms_runs	Atskirų nuskaitymų laikai (ms)
+scan_ms_min	Mažiausias nuskaitymo laikas (ms)
+scan_ms_median	Nuskaitymo laiko mediana (ms)
+scan_ms_max	Didžiausias nuskaitymo laikas (ms)
+selection_reason	Pasirinkimo priežastis
+input_source	Įvesties šaltinis
+adapter	Adapteris
+adapter_backend	Adapterio API
+adapter_is_software	Programinis adapteris
+mmap_ms	Susiejimo laikas (ms)
+sieve_or_kernel_ms	Pirminio filtro arba branduolio laikas (ms)
+eval_reduce_ms	Vertinimas ir redukcija (ms)
+io_write_ms	Išvesties laikas (ms)
+matched_records	Atitikę įrašai
+rate_scope	Greitis skaičiuojamas pagal pirminio filtro, branduolio, vertinimo ir redukcijos laikus.
+geometry	Įvesties išdėstymas
+na	Netaikoma
+yes	Taip
+no	Ne
+field_engine	Pasirinktas variklis
+field_threads	Prašomos CPU gijos
+field_repeat	Matuojami nuskaitymai
+field_batch	GPU paketo riba (MiB)
+positive_integer	Įveskite teigiamą sveikąjį skaičių.

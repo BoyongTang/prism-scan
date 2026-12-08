@@ -1,4 +1,5 @@
 mod datagen;
+mod i18n;
 mod routing;
 mod streaming;
 mod telemetry;
@@ -28,8 +29,16 @@ use telemetry::Panel;
 const MIB: usize = 1024 * 1024;
 
 #[derive(Parser)]
-#[command(version, about = "Page-aligned scanning of NDJSON byte streams")]
+#[command(
+    name = "prism-cli",
+    bin_name = "prism-cli",
+    version,
+    about = "Page-aligned scanning of NDJSON byte streams"
+)]
 struct Cli {
+    /// Language for help and diagnostics.
+    #[arg(long, global = true, value_name = "LANG")]
+    lang: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -290,11 +299,13 @@ fn verify(
     if actual.semantically_eq(expected) {
         return Ok(0);
     }
-    writeln!(err, "oracle mismatch")?;
+    let lang = i18n::current();
+    writeln!(err, "{}", lang.text("oracle_mismatch"))?;
     macro_rules! differences {
         ($($field:ident),+) => {
             $(if actual.$field != expected.$field {
-                writeln!(err, "{}: {backend}={}, oracle={}", stringify!($field), actual.$field, expected.$field)?;
+                let reference = if lang.english() { "oracle" } else { lang.text("reference") };
+                writeln!(err, "{}: {backend}={}, {reference}={}", lang.field(stringify!($field)), lang.value(&actual.$field.to_string()), lang.value(&expected.$field.to_string()))?;
             })+
         };
     }
@@ -411,8 +422,14 @@ impl Report<'_> {
             }
             writeln!(out, "}}")
         } else {
+            let lang = i18n::current();
             for (name, value) in fields {
-                writeln!(out, "{name}={value}")?;
+                let value = if name == "selection_reason" {
+                    lang.reason(self.selection_reason)
+                } else {
+                    lang.value(&value).into()
+                };
+                writeln!(out, "{}={value}", lang.field(name))?;
             }
             Ok(())
         }
@@ -440,7 +457,7 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         return streaming::scan(args);
     };
     let map_start = Instant::now();
-    let mmap = MmapFile::open(path)?;
+    let mmap = MmapFile::open(path).map_err(|e| i18n::FileError::new(path, e))?;
     mmap.advise_sequential();
     let map_time = map_start.elapsed();
     let buf = mmap.as_slice();
@@ -478,7 +495,15 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         for (index, (_, actual)) in runs.iter().enumerate() {
             let status = verify(backend.name(), actual, &expected, &mut err)?;
             if status != 0 {
-                writeln!(err, "backend={} run={}", backend.name(), index + 1)?;
+                let lang = i18n::current();
+                writeln!(
+                    err,
+                    "{}={} {}={}",
+                    lang.field("backend"),
+                    backend.name(),
+                    lang.field("run"),
+                    index + 1
+                )?;
                 return Ok(ExitCode::from(status));
             }
         }
@@ -552,7 +577,7 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
     };
     let result = if let Some(path) = mapped_path(&args.path) {
         let begin = Instant::now();
-        let file = MmapFile::open(path)?;
+        let file = MmapFile::open(path).map_err(|e| i18n::FileError::new(path, e))?;
         file.advise_sequential();
         panel.mmap = Some(begin.elapsed());
         panel.page_size = file.page_size();
@@ -632,11 +657,20 @@ fn broken_pipe(err: &(dyn Error + 'static)) -> bool {
 }
 
 fn run() -> Result<ExitCode, Box<dyn Error>> {
-    match Cli::parse().command {
+    let cli = match i18n::parse()? {
+        i18n::Parsed::Invoke(cli) => cli,
+        i18n::Parsed::Exit(code) => return Ok(code),
+    };
+    match cli.command {
         Command::Scan(args) => scan_file(&args),
         Command::Query(args) => match run_query(&args) {
             Err(e) if args.stats && broken_pipe(e.as_ref()) => {
-                eprintln!("prism stats\nstatus=downstream_closed");
+                let lang = i18n::current();
+                if lang.english() {
+                    eprintln!("prism stats\nstatus=downstream_closed");
+                } else {
+                    eprintln!("{}\n{}", lang.text("panel"), lang.text("downstream_closed"));
+                }
                 Ok(ExitCode::SUCCESS)
             }
             result => result,
@@ -647,12 +681,30 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
             seed,
             dirty_ratio,
         } => {
-            datagen::generate(&output, target_bytes, seed, dirty_ratio)?;
-            writeln!(
-                io::stdout().lock(),
-                "output={} bytes={target_bytes} seed={seed:#018x} dirty_ratio={dirty_ratio}",
-                output.display()
-            )?;
+            datagen::generate(&output, target_bytes, seed, dirty_ratio)
+                .map_err(|e| i18n::FileError::new(&output, e))?;
+            let lang = i18n::current();
+            if lang.english() {
+                writeln!(
+                    io::stdout().lock(),
+                    "output={} bytes={target_bytes} seed={seed:#018x} dirty_ratio={dirty_ratio}",
+                    output.display()
+                )?;
+            } else {
+                writeln!(
+                    io::stdout().lock(),
+                    "{}",
+                    lang.format(
+                        "generated",
+                        &[
+                            ("path", &output.display().to_string()),
+                            ("bytes", &target_bytes.to_string()),
+                            ("seed", &format!("{seed:#018x}")),
+                            ("ratio", &dirty_ratio.to_string()),
+                        ]
+                    )
+                )?;
+            }
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -663,7 +715,7 @@ fn main() -> ExitCode {
         if broken_pipe(error.as_ref()) {
             return ExitCode::SUCCESS;
         }
-        eprintln!("prism-cli: {error}");
+        eprintln!("prism-cli: {}", i18n::operational(error.as_ref()));
         ExitCode::FAILURE
     })
 }

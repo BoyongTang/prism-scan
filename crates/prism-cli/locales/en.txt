@@ -1,0 +1,131 @@
+app	Page-aligned scanning of NDJSON byte streams
+datagen	Generate an exactly sized, deterministic mixture of clean and dirty records.
+scan	Scan a finalized file. Keep its contents and length stable while mapped.
+query	Filter original NDJSON records or aggregate them. Omit PATH or use - for stdin.
+usage	Usage
+commands	Commands
+options	Options
+arguments	Arguments
+default	Default
+values	Allowed values
+help	Show help
+help_command	Show help for a command
+version	Show the version
+lang	Language for help and diagnostics
+languages	Supported languages
+path	Input file. Use - or omit the path to read stdin.
+query_expr	Query expression to filter or aggregate records
+output	Destination for the generated NDJSON file
+target_bytes	Output size in bytes or binary units, such as 64K, 4MiB or 1GiB
+seed	SplitMix64 seed in decimal or hexadecimal
+dirty_ratio	Probability of a bare LF inside a quoted string
+gpu_threshold	Minimum file size in MiB to try a hardware GPU (0 always tries). Default 64 MiB; Apple M5 Pro uses SIMD through 4 GiB.
+chunk_mb	Target physical chunk size in MiB
+engine	Compute backend. auto uses CPU SIMD for stdin and selects hardware by file size.
+batch_mb	GPU batch limit in MiB (Metal default 256, wgpu default 32)
+stats	Write timings, input geometry and backend diagnostics to stderr
+threads	CPU worker threads. Zero uses available cores.
+repeat	Number of timed scans over one mapping
+verify_oracle	Check each result against the independent scalar reference
+json	Write a machine-readable JSON scan report
+error	Error
+hint_help	For help, use --help.
+unknown_arg	Unknown argument: {arg}
+unknown_cmd	Unknown command: {arg}
+required	Missing required argument: {arg}
+bad_value	Invalid value {value} for {arg}
+conflict	Conflicting or repeated argument: {arg}
+bad_args	Invalid command arguments
+bad_lang	Unsupported language: {value}
+bad_size	Use a nonnegative integer with an optional K, M or G binary size suffix.
+bad_seed	Use an unsigned 64-bit decimal or hexadecimal seed.
+bad_ratio	Use a finite probability between 0 and 1.
+bad_integer	Use a nonnegative integer within the allowed range.
+stdin_gpu	GPU engines require a mapped file; use auto or simd for stdin
+invalid_page	Invalid system page size
+invalid_chunk	Invalid chunk size for the requested grid
+size_overflow	Size exceeds the supported address space
+threads_error	Could not configure worker threads
+metal_missing	No suitable unified-memory Metal device
+vulkan_missing	No suitable wgpu compute adapter
+backend_error	Compute backend failure
+invariant	Internal data consistency check failed
+io_error	Input/output error
+file_missing	File or directory not found
+permission	Permission denied
+allocation	Memory allocation failed
+operation_failed	Operation failed
+query_error	Query error at column {column}: {detail}
+query_empty	Empty query
+query_agg	Expected count or stats(.path)
+query_trailing	Unexpected trailing input
+query_complex	Query complexity limit exceeded
+query_op	Expected a comparison operator
+query_type	Operator does not accept this literal type
+query_field	Expected a field name
+query_zero	Leading zero in a number
+query_range	Number out of range
+query_digit	Expected a digit
+query_hex	Expected four hexadecimal digits
+query_string	Unterminated string
+query_escape	Missing or invalid string escape
+query_unicode	Invalid Unicode escape or surrogate pair
+query_control	Control character in string
+query_expected	Expected {token}
+oracle_mismatch	oracle mismatch
+reference	Reference
+run	Run
+generated	Generated {path} ({bytes} bytes, seed {seed}, dirty ratio {ratio})
+panel	prism stats
+downstream_closed	Downstream output closed
+route_scalar	Explicit scalar request
+route_simd	Explicit SIMD request
+route_metal	Explicit Metal request
+route_wgpu	Explicit wgpu/WGSL request
+route_small	Input below the GPU threshold
+route_m5	Apple M5 Pro uses SIMD through the measured 4 GiB range
+route_large	GPU threshold reached with suitable hardware
+route_cpu	No suitable hardware GPU; using CPU SIMD
+route_stdin	Streaming stdin with CPU workers
+page_size	Page size
+file_bytes	Input bytes
+physical_chunks	Physical chunks
+scan_ms	Scan time (ms)
+total_ms	Total time (ms)
+oracle_verified	Reference verified
+oracle_ms	Reference time (ms)
+bytes_scanned	Bytes scanned
+chunks_processed	Chunks processed
+tail_residue_bytes	Tail bytes
+clean_quotes	Unescaped quotes
+structural_chars	Structural characters
+record_newlines	Record terminators
+records	Records
+unclosed_string_at_eof	Unclosed string at EOF
+trailing_backslash_carry_at_eof	Trailing escape at EOF
+backend	Selected backend
+threads_used	Workers used
+scan_ms_runs	Individual scan times (ms)
+scan_ms_min	Minimum scan time (ms)
+scan_ms_median	Median scan time (ms)
+scan_ms_max	Maximum scan time (ms)
+selection_reason	Selection reason
+input_source	Input source
+adapter	Adapter
+adapter_backend	Adapter API
+adapter_is_software	Software adapter
+mmap_ms	Mapping time (ms)
+sieve_or_kernel_ms	Sieve or kernel time (ms)
+eval_reduce_ms	Evaluation and reduction (ms)
+io_write_ms	Output time (ms)
+matched_records	Matched records
+rate_scope	Rates use the sieve, kernel, evaluation and reduction times.
+geometry	Input layout
+na	Not applicable
+yes	Yes
+no	No
+field_engine	Requested engine
+field_threads	Requested CPU workers
+field_repeat	Timed scans
+field_batch	GPU batch limit (MiB)
+positive_integer	Use a positive integer.

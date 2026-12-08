@@ -1,0 +1,131 @@
+app	Sidejustert skanning av NDJSON-bytestrømmer
+datagen	Lag en reproduserbar blanding av gyldige og feilformaterte poster med angitt filstørrelse.
+scan	Skann en ferdigskrevet fil. Behold innhold og lengde mens filen er minnekartlagt.
+query	Filtrer eller aggreger NDJSON-poster. Utelat filbanen eller bruk - for standard inn.
+usage	Bruk
+commands	Kommandoer
+options	Valg
+arguments	Argumenter
+default	Standardverdi
+values	Tillatte verdier
+help	Vis hjelp
+help_command	Vis hjelp for en kommando
+version	Vis versjonen
+lang	Språk for hjelp og diagnostikk
+languages	Språk som støttes
+path	Inndatafil. Bruk - eller utelat filbanen for å lese standard inn.
+query_expr	Spørringsuttrykk for filtrering eller aggregering av poster
+output	Målfil for genererte NDJSON-data
+target_bytes	Filstørrelse i byte eller binære enheter som 64K, 4MiB og 1GiB
+seed	Startverdi for SplitMix64 i desimal eller heksadesimal form
+dirty_ratio	Sannsynlighet for et ubehandlet LF i en sitert streng
+gpu_threshold	Minste filstørrelse i MiB for GPU. 0 prøver alltid. Standard er 64 MiB. Apple M5 Pro bruker SIMD opptil 4 GiB.
+chunk_mb	Ønsket fysisk blokkstørrelse i MiB
+engine	Beregningsmotor. auto bruker CPU SIMD for standard inn og velger maskinvare etter filstørrelse.
+batch_mb	Grense for GPU-batch i MiB (Metal 256, wgpu 32 som standard)
+stats	Skriv tider, inndatastruktur og motordiagnostikk til standardfeil
+threads	Arbeidstråder på CPU. Null bruker tilgjengelige kjerner.
+repeat	Antall tidtatte skanninger av samme kartlegging
+verify_oracle	Sammenlign hvert resultat med den uavhengige skalare referansen
+json	Skriv en maskinlesbar skannerapport i JSON
+error	Feil
+hint_help	Bruk --help for hjelp.
+unknown_arg	Ukjent argument: {arg}
+unknown_cmd	Ukjent kommando: {arg}
+required	Påkrevd argument mangler: {arg}
+bad_value	Ugyldig verdi {value} for {arg}
+conflict	Motstridende eller gjentatt argument: {arg}
+bad_args	Ugyldige kommandoargumenter
+bad_lang	Språket støttes ikke: {value}
+bad_size	Angi et ikke-negativt heltall, eventuelt med binær enhet K, M eller G.
+bad_seed	Angi en 64-bits startverdi uten fortegn i desimal eller heksadesimal form.
+bad_ratio	Angi en endelig sannsynlighet mellom 0 og 1.
+bad_integer	Angi et ikke-negativt heltall innenfor tillatt område.
+stdin_gpu	GPU-motorer krever en minnekartlagt fil. Bruk auto eller simd for standard inn.
+invalid_page	Ugyldig sidestørrelse i systemet
+invalid_chunk	Ugyldig blokkstørrelse for ønsket rutenett
+size_overflow	Størrelsen overskrider adresserommet
+threads_error	Kunne ikke konfigurere arbeidstrådene
+metal_missing	Ingen egnet Metal-enhet med enhetlig minne
+vulkan_missing	Ingen egnet wgpu-adapter for beregning
+backend_error	Feil i beregningsmotoren
+invariant	Intern kontroll av datakonsistens mislyktes
+io_error	Inn-/utdatafeil
+file_missing	Fant ikke filen eller mappen
+permission	Tilgang nektet
+allocation	Minnetildeling mislyktes
+operation_failed	Operasjonen mislyktes
+query_error	Spørringsfeil i kolonne {column}: {detail}
+query_empty	Tom spørring
+query_agg	Forventet count eller stats(.path)
+query_trailing	Uventet etterfølgende inndata
+query_complex	Spørringen er for kompleks
+query_op	Forventet en sammenligningsoperator
+query_type	Operatoren godtar ikke denne literaltypen
+query_field	Forventet et feltnavn
+query_zero	Innledende null i et tall
+query_range	Tallet er utenfor området
+query_digit	Forventet et siffer
+query_hex	Forventet fire heksadesimale sifre
+query_string	Uavsluttet streng
+query_escape	Manglende eller ugyldig escape-sekvens i streng
+query_unicode	Ugyldig Unicode-escape eller surrogatpar
+query_control	Kontrolltegn i streng
+query_expected	Forventet {token}
+oracle_mismatch	Avvik fra skalarreferansen
+reference	Referanse
+run	Kjøring
+generated	Opprettet {path} ({bytes} byte, startverdi {seed}, feilandel {ratio})
+panel	prism-statistikk
+downstream_closed	Mottakeren har lukket utdata
+route_scalar	Skalarmotor eksplisitt valgt
+route_simd	SIMD eksplisitt valgt
+route_metal	Metal eksplisitt valgt
+route_wgpu	wgpu/WGSL eksplisitt valgt
+route_small	Inndata under GPU-terskelen
+route_m5	Apple M5 Pro bruker SIMD opptil den målte grensen på 4 GiB
+route_large	GPU-terskelen er nådd med egnet maskinvare
+route_cpu	Ingen egnet GPU. Bruker CPU SIMD
+route_stdin	Standard inn strømmes med CPU-tråder
+page_size	Sidestørrelse
+file_bytes	Inndatabyte
+physical_chunks	Fysiske blokker
+scan_ms	Skannetid (ms)
+total_ms	Samlet tid (ms)
+oracle_verified	Referanse verifisert
+oracle_ms	Referansetid (ms)
+bytes_scanned	Skannede byte
+chunks_processed	Behandlede blokker
+tail_residue_bytes	Gjenværende byte
+clean_quotes	Ubehandlede anførselstegn
+structural_chars	Strukturtegn
+record_newlines	Postavslutninger
+records	Poster
+unclosed_string_at_eof	Uavsluttet streng ved filslutt
+trailing_backslash_carry_at_eof	Uavsluttet escape ved filslutt
+backend	Valgt motor
+threads_used	Brukte arbeidstråder
+scan_ms_runs	Tid per skanning (ms)
+scan_ms_min	Korteste skannetid (ms)
+scan_ms_median	Median skannetid (ms)
+scan_ms_max	Lengste skannetid (ms)
+selection_reason	Begrunnelse for valg
+input_source	Inndatakilde
+adapter	Adapter
+adapter_backend	Adapter-API
+adapter_is_software	Programvareadapter
+mmap_ms	Kartleggingstid (ms)
+sieve_or_kernel_ms	Tid for grovfilter eller kjerne (ms)
+eval_reduce_ms	Evaluering og reduksjon (ms)
+io_write_ms	Utdatatid (ms)
+matched_records	Samsvarende poster
+rate_scope	Hastighetene bygger på tid for grovfilter, kjerne, evaluering og reduksjon.
+geometry	Inndatastruktur
+na	Ikke relevant
+yes	Ja
+no	Nei
+field_engine	Ønsket motor
+field_threads	Ønskede CPU-tråder
+field_repeat	Tidsmålte skanninger
+field_batch	Grense for GPU-parti (MiB)
+positive_integer	Oppgi et positivt heltall.

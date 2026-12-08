@@ -1,0 +1,131 @@
+app	Varredura de fluxos de bytes NDJSON com alinhamento às páginas de memória
+datagen	Gera um arquivo de tamanho exato com uma mistura reproduzível de registros válidos e malformados.
+scan	Examina um arquivo cuja gravação já terminou. Mantenha o conteúdo e o tamanho estáveis enquanto estiver mapeado na memória.
+query	Filtra os registros NDJSON originais ou calcula agregações. Omita o caminho ou use - para ler da entrada padrão.
+usage	Uso
+commands	Comandos
+options	Opções
+arguments	Argumentos
+default	Padrão
+values	Valores aceitos
+help	Mostrar a ajuda
+help_command	Mostrar a ajuda de um comando
+version	Mostrar a versão
+lang	Idioma da ajuda e dos diagnósticos
+languages	Idiomas disponíveis
+path	Arquivo de entrada. Omita o caminho ou use - para ler da entrada padrão.
+query_expr	Expressão de consulta para filtrar ou agregar registros
+output	Caminho de destino do arquivo NDJSON gerado
+target_bytes	Tamanho de saída em bytes ou unidades binárias, como 64K, 4MiB ou 1GiB
+seed	Semente do SplitMix64 em decimal ou hexadecimal
+dirty_ratio	Probabilidade de uma quebra de linha LF sem escape em uma string entre aspas
+gpu_threshold	Tamanho mínimo do arquivo em MiB para tentar usar uma GPU física (0 para qualquer tamanho). O padrão é 64 MiB. No Apple M5 Pro, o SIMD é usado até 4 GiB inclusive.
+chunk_mb	Tamanho pretendido dos blocos físicos em MiB
+engine	Motor de cálculo. O modo auto usa SIMD da CPU para a entrada padrão e escolhe o hardware conforme o tamanho do arquivo.
+batch_mb	Limite do lote na GPU em MiB (padrão de 256 para Metal e 32 para wgpu)
+stats	Gravar os tempos, a organização da entrada e os diagnósticos do motor em stderr
+threads	Threads de trabalho na CPU. Zero usa os núcleos disponíveis.
+repeat	Número de varreduras cronometradas no mesmo mapeamento
+verify_oracle	Conferir cada resultado com a implementação escalar de referência independente
+json	Gravar um relatório de varredura em JSON para processamento automático
+error	Erro
+hint_help	Para obter ajuda, use --help.
+unknown_arg	Argumento desconhecido: {arg}
+unknown_cmd	Comando desconhecido: {arg}
+required	Falta um argumento obrigatório: {arg}
+bad_value	Valor {value} inválido para {arg}
+conflict	Argumento conflitante ou repetido: {arg}
+bad_args	Argumentos de comando inválidos
+bad_lang	Idioma não aceito: {value}
+bad_size	Use um inteiro não negativo, opcionalmente seguido do sufixo binário K, M ou G.
+bad_seed	Use uma semente de 64 bits sem sinal em decimal ou hexadecimal.
+bad_ratio	Use uma probabilidade finita entre 0 e 1.
+bad_integer	Use um inteiro não negativo dentro do intervalo permitido.
+stdin_gpu	Os motores de GPU exigem um arquivo mapeado na memória. Para a entrada padrão, use auto ou simd.
+invalid_page	Tamanho de página do sistema inválido
+invalid_chunk	Tamanho de bloco inválido para a grade solicitada
+size_overflow	O tamanho excede o espaço de endereçamento disponível
+threads_error	Não foi possível configurar as threads de trabalho
+metal_missing	Nenhum dispositivo Metal adequado com memória unificada
+vulkan_missing	Nenhum adaptador de cálculo wgpu adequado
+backend_error	Falha no motor de cálculo
+invariant	Falha na verificação interna da consistência dos dados
+io_error	Erro de entrada/saída
+file_missing	Arquivo ou diretório não encontrado
+permission	Permissão negada
+allocation	Falha na alocação de memória
+operation_failed	Falha na operação
+query_error	Erro na consulta na coluna {column}: {detail}
+query_empty	Consulta vazia
+query_agg	Esperava-se count ou stats(.path)
+query_trailing	Conteúdo inesperado no final da consulta
+query_complex	A consulta excedeu o limite de complexidade
+query_op	Esperava-se um operador de comparação
+query_type	Este operador não aceita esse tipo de literal
+query_field	Esperava-se um nome de campo
+query_zero	Zero à esquerda em um número
+query_range	Número fora do intervalo
+query_digit	Esperava-se um dígito
+query_hex	Esperavam-se quatro dígitos hexadecimais
+query_string	String sem fechamento
+query_escape	Sequência de escape ausente ou inválida na string
+query_unicode	Escape Unicode ou par substituto inválido
+query_control	Caractere de controle na string
+query_expected	Esperava-se {token}
+oracle_mismatch	O resultado diverge da referência
+reference	Referência
+run	Execução
+generated	Arquivo {path} gerado ({bytes} bytes, semente {seed}, proporção de registros malformados {ratio})
+panel	Estatísticas do prism
+downstream_closed	O processo de destino fechou o fluxo de saída
+route_scalar	Motor escalar solicitado explicitamente
+route_simd	SIMD solicitado explicitamente
+route_metal	Metal solicitado explicitamente
+route_wgpu	wgpu/WGSL solicitado explicitamente
+route_small	Entrada abaixo do limite da GPU
+route_m5	No Apple M5 Pro, o SIMD é usado na faixa medida de até 4 GiB
+route_large	Limite da GPU atingido com hardware adequado disponível
+route_cpu	Nenhuma GPU física adequada disponível. Usando SIMD da CPU.
+route_stdin	Leitura em fluxo da entrada padrão com threads da CPU
+page_size	Tamanho de página
+file_bytes	Bytes de entrada
+physical_chunks	Blocos físicos
+scan_ms	Tempo de varredura (ms)
+total_ms	Tempo total (ms)
+oracle_verified	Resultado conferido com a referência
+oracle_ms	Tempo da referência (ms)
+bytes_scanned	Bytes examinados
+chunks_processed	Blocos processados
+tail_residue_bytes	Bytes residuais no final
+clean_quotes	Aspas sem escape
+structural_chars	Caracteres estruturais
+record_newlines	Separadores de registros
+records	Registros
+unclosed_string_at_eof	String sem fechamento no fim do arquivo
+trailing_backslash_carry_at_eof	Escape pendente no fim do arquivo
+backend	Motor selecionado
+threads_used	Threads utilizadas
+scan_ms_runs	Tempos de cada varredura (ms)
+scan_ms_min	Tempo mínimo de varredura (ms)
+scan_ms_median	Mediana do tempo de varredura (ms)
+scan_ms_max	Tempo máximo de varredura (ms)
+selection_reason	Motivo da seleção
+input_source	Origem da entrada
+adapter	Adaptador
+adapter_backend	API do adaptador
+adapter_is_software	Adaptador de software
+mmap_ms	Tempo de mapeamento na memória (ms)
+sieve_or_kernel_ms	Tempo do pré-filtro ou do kernel (ms)
+eval_reduce_ms	Avaliação e redução (ms)
+io_write_ms	Tempo de gravação (ms)
+matched_records	Registros correspondentes
+rate_scope	As taxas usam os tempos de pré-filtragem, execução do kernel, avaliação e redução.
+geometry	Organização da entrada
+na	Não se aplica
+yes	Sim
+no	Não
+field_engine	Motor solicitado
+field_threads	Threads de CPU solicitadas
+field_repeat	Varreduras cronometradas
+field_batch	Limite do lote de GPU (MiB)
+positive_integer	Introduza um inteiro positivo.

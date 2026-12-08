@@ -1,0 +1,131 @@
+app	按頁對齊掃描 NDJSON 位元組流
+datagen	按指定大小和種子混合生成標準記錄和髒記錄。
+scan	掃描已寫完的檔案。映射期間請保持檔案內容和長度不變。
+query	篩選或聚合原始 NDJSON 記錄。省略路徑或使用 - 可讀取標準輸入。
+usage	用法
+commands	命令
+options	選項
+arguments	參數
+default	預設值
+values	可用值
+help	顯示幫助
+help_command	顯示指定命令的幫助
+version	顯示版本
+lang	幫助和診斷訊息的語言
+languages	支援的語言
+path	輸入檔案。省略路徑或使用 - 可讀取標準輸入。
+query_expr	用於篩選或聚合記錄的查詢表達式
+output	生成的 NDJSON 檔案的保存路徑
+target_bytes	輸出大小，單位為位元組，也可寫作 64K、4MiB 或 1GiB
+seed	十進位或十六進位 SplitMix64 種子
+dirty_ratio	引號內出現未跳脫換行符 LF 的概率
+gpu_threshold	嘗試硬體 GPU 的最小檔案大小（MiB），0 表示總是嘗試。預設為 64 MiB。Apple M5 Pro 在 4 GiB 以內使用 SIMD。
+chunk_mb	實體區塊的目標大小（MiB）
+engine	運算後端。auto 對標準輸入使用 CPU SIMD，對檔案按大小選擇硬體。
+batch_mb	GPU 批次上限（MiB），Metal 預設 256，wgpu 預設 32
+stats	將耗時、輸入佈局與後端診斷寫入標準錯誤
+threads	CPU 工作執行緒數。0 表示使用可用核心。
+repeat	在同一映射上計時掃描的次數
+verify_oracle	將每次結果與獨立標量參考實現核對
+json	以機器可讀的 JSON 格式寫出掃描報告
+error	錯誤
+hint_help	使用 --help 查看幫助。
+unknown_arg	無法識別的參數 {arg}
+unknown_cmd	無法識別的命令 {arg}
+required	缺少必需參數 {arg}
+bad_value	參數 {arg} 的值 {value} 無效
+conflict	參數衝突或重復 {arg}
+bad_args	命令參數無效
+bad_lang	不支援的語言 {value}
+bad_size	請輸入非負整數，可附加二進位大小後置單位 K、M 或 G。
+bad_seed	請輸入十進位或十六進位的 64 位元無號種子。
+bad_ratio	請輸入 0 到 1 之間的有限概率值。
+bad_integer	請輸入允許範圍內的非負整數。
+stdin_gpu	GPU 引擎需要映射檔案。讀取標準輸入時請使用 auto 或 simd。
+invalid_page	系統分頁大小無效
+invalid_chunk	區塊大小與請求的網格不相符
+size_overflow	大小超出可用位址空間
+threads_error	無法配置工作執行緒
+metal_missing	找不到合適的統一記憶體 Metal 設備
+vulkan_missing	找不到合適的 wgpu 計算介面卡
+backend_error	運算後端出錯
+invariant	內部資料一致性檢查失敗
+io_error	輸入輸出錯誤
+file_missing	找不到檔案或目錄
+permission	權限不足
+allocation	無法分配記憶體
+operation_failed	操作失敗
+query_error	查詢第 {column} 列出錯：{detail}
+query_empty	查詢為空
+query_agg	應為 count 或 stats(.path)
+query_trailing	末尾有多餘輸入
+query_complex	查詢複雜度超過上限
+query_op	應為比較運算子
+query_type	運算子不支援此常值類型
+query_field	應為欄位名
+query_zero	數字含多餘的前導零
+query_range	數值超出範圍
+query_digit	應為數字
+query_hex	應為四個十六進位數字
+query_string	字元串未閉合
+query_escape	字元串跳脫缺失或無效
+query_unicode	Unicode 跳脫或代理對無效
+query_control	字元串中含控制字元
+query_expected	應為 {token}
+oracle_mismatch	與標量參考結果不一致
+reference	參考值
+run	運行輪次
+generated	已生成 {path}（{bytes} 位元組，種子 {seed}，髒資料比例 {ratio}）
+panel	prism 運行統計
+downstream_closed	下游輸出已關閉
+route_scalar	已明確選擇標量引擎
+route_simd	已明確選擇 SIMD
+route_metal	已明確選擇 Metal
+route_wgpu	已明確選擇 wgpu/WGSL
+route_small	輸入小於 GPU 門檻
+route_m5	Apple M5 Pro 在已測的 4 GiB 範圍內使用 SIMD
+route_large	輸入達到 GPU 門檻且有合適的硬體
+route_cpu	未找到合適的硬體 GPU，使用 CPU SIMD
+route_stdin	使用 CPU 工作執行緒處理標準輸入流
+page_size	分頁大小
+file_bytes	輸入位元組數
+physical_chunks	實體區塊數
+scan_ms	掃描耗時（ms）
+total_ms	總耗時（ms）
+oracle_verified	參考結果已核驗
+oracle_ms	參考實現耗時（ms）
+bytes_scanned	已掃描位元組數
+chunks_processed	已處理塊數
+tail_residue_bytes	尾部剩餘位元組數
+clean_quotes	未跳脫引號數
+structural_chars	結構字元數
+record_newlines	記錄終止符數
+records	記錄數
+unclosed_string_at_eof	檔案末尾有未閉合字元串
+trailing_backslash_carry_at_eof	檔案末尾有未完成跳脫
+backend	選中的後端
+threads_used	實際工作執行緒數
+scan_ms_runs	各輪掃描耗時（ms）
+scan_ms_min	最短掃描耗時（ms）
+scan_ms_median	掃描耗時中位數（ms）
+scan_ms_max	最長掃描耗時（ms）
+selection_reason	選擇原因
+input_source	輸入來源
+adapter	介面卡
+adapter_backend	介面卡 API
+adapter_is_software	軟體介面卡
+mmap_ms	映射耗時（ms）
+sieve_or_kernel_ms	粗篩或核心耗時（ms）
+eval_reduce_ms	求值與歸約耗時（ms）
+io_write_ms	輸出耗時（ms）
+matched_records	匹配記錄數
+rate_scope	速率根據粗篩、核心、求值與歸約的耗時計算。
+geometry	輸入佈局
+na	不適用
+yes	是
+no	否
+field_engine	要求的運算引擎
+field_threads	要求的 CPU 工作執行緒數
+field_repeat	計時掃描次數
+field_batch	GPU 批次上限（MiB）
+positive_integer	請輸入正整數。

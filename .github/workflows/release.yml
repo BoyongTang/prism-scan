@@ -26,7 +26,12 @@ jobs:
           rustup update stable
           rustup target add "$TARGET" --toolchain stable
           cargo +stable build --release --locked --target "$TARGET" -p prism-cli
-          "target/$TARGET/release/prism-cli" --version
+          bin="target/$TARGET/release/prism-cli"
+          "$bin" --version
+          "$bin" --lang fr scan --help > "$RUNNER_TEMP/prism-help"
+          grep -F "$(awk -F '\t' '$1=="scan" {print $2}' crates/prism-cli/locales/fr.txt)" "$RUNNER_TEMP/prism-help"
+          count=$(printf '%s\n' '{"n":1}' '{"n":2}' | "$bin" --lang zh-Hant query '.n == 2 | count' --stats)
+          test "$count" = 1
           tar -czf "prism-cli-$TARGET.tar.gz" -C "target/$TARGET/release" prism-cli
       - uses: actions/upload-artifact@v7
         with:
@@ -39,6 +44,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: prism-cli-*
@@ -51,8 +57,15 @@ jobs:
         run: |
           sha256sum prism-cli-*.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
+          notes="$GITHUB_WORKSPACE/docs/i18n/release-$GITHUB_REF_NAME.md"
+          note_args=(--generate-notes)
+          if [[ -f "$notes" ]]; then
+            note_args=(--notes-file "$notes")
+          fi
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${note_args[@]}" --draft
+          elif [[ -f "$notes" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
           fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber prism-cli-*.tar.gz SHA256SUMS
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

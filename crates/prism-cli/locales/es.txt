@@ -1,0 +1,131 @@
+app	Escaneo de flujos de bytes NDJSON con alineación a páginas de memoria
+datagen	Genera un archivo de tamaño exacto con una mezcla reproducible de registros válidos y malformados.
+scan	Escanea un archivo cuya escritura ha terminado. Su contenido y su longitud deben permanecer estables mientras esté mapeado en memoria.
+query	Filtra los registros NDJSON originales o los agrega. Omita la ruta o indique - para usar la entrada estándar.
+usage	Uso
+commands	Comandos
+options	Opciones
+arguments	Argumentos
+default	Valor predeterminado
+values	Valores admitidos
+help	Mostrar la ayuda
+help_command	Mostrar la ayuda de un comando
+version	Mostrar la versión
+lang	Idioma de la ayuda y los diagnósticos
+languages	Idiomas disponibles
+path	Archivo de entrada. Omita la ruta o indique - para leer de la entrada estándar.
+query_expr	Expresión de consulta para filtrar o agregar registros
+output	Ruta de destino del archivo NDJSON que se generará
+target_bytes	Tamaño de salida en bytes o en unidades binarias, como 64K, 4MiB o 1GiB
+seed	Semilla de SplitMix64 en decimal o hexadecimal
+dirty_ratio	Probabilidad de que aparezca un salto de línea LF sin escapar dentro de una cadena entre comillas
+gpu_threshold	Tamaño mínimo del archivo en MiB para probar una GPU física (0 para cualquier tamaño). El valor predeterminado es 64 MiB. En Apple M5 Pro se usa SIMD hasta 4 GiB inclusive.
+chunk_mb	Tamaño objetivo de los bloques físicos en MiB
+engine	Motor de cálculo. El modo auto usa SIMD de la CPU para la entrada estándar y selecciona el hardware según el tamaño del archivo.
+batch_mb	Tamaño máximo de un lote en la GPU, en MiB (por defecto, 256 en Metal y 32 en wgpu)
+stats	Escribir los tiempos, la distribución de la entrada y los diagnósticos del motor en stderr
+threads	Hilos de trabajo de la CPU. Con 0 se usan los núcleos disponibles.
+repeat	Número de escaneos cronometrados sobre el mismo mapeo en memoria
+verify_oracle	Comprobar cada resultado con la implementación escalar de referencia independiente
+json	Escribir un informe de escaneo en JSON para su procesamiento automático
+error	Error
+hint_help	Para obtener ayuda, use --help.
+unknown_arg	Argumento desconocido: {arg}
+unknown_cmd	Comando desconocido: {arg}
+required	Falta un argumento obligatorio: {arg}
+bad_value	Valor {value} no válido para {arg}
+conflict	Argumento incompatible o repetido: {arg}
+bad_args	Argumentos de comando no válidos
+bad_lang	Idioma no admitido: {value}
+bad_size	Introduzca un entero no negativo con un sufijo binario opcional K, M o G.
+bad_seed	Introduzca una semilla de 64 bits sin signo en decimal o hexadecimal.
+bad_ratio	Introduzca una probabilidad finita entre 0 y 1.
+bad_integer	Introduzca un entero no negativo dentro del intervalo permitido.
+stdin_gpu	Los motores de GPU requieren un archivo mapeado en memoria. Use auto o simd para la entrada estándar.
+invalid_page	Tamaño de página del sistema no válido
+invalid_chunk	Tamaño de bloque no válido para la cuadrícula solicitada
+size_overflow	El tamaño supera el espacio de direcciones admitido
+threads_error	No se pudieron configurar los hilos de trabajo
+metal_missing	No hay ningún dispositivo Metal adecuado con memoria unificada
+vulkan_missing	No hay ningún adaptador de cálculo wgpu adecuado
+backend_error	Fallo del motor de cálculo
+invariant	Falló la comprobación interna de coherencia de los datos
+io_error	Error de entrada/salida
+file_missing	No se encontró el archivo o directorio
+permission	Permiso denegado
+allocation	No se pudo asignar memoria
+operation_failed	Falló la operación
+query_error	Error de consulta en la columna {column}: {detail}
+query_empty	Consulta vacía
+query_agg	Se esperaba count o stats(.path)
+query_trailing	Contenido inesperado al final de la consulta
+query_complex	La consulta supera el límite de complejidad
+query_op	Se esperaba un operador de comparación
+query_type	El operador no admite este tipo de literal
+query_field	Se esperaba un nombre de campo
+query_zero	Cero inicial en un número
+query_range	Número fuera del intervalo
+query_digit	Se esperaba un dígito
+query_hex	Se esperaban cuatro dígitos hexadecimales
+query_string	Cadena sin cerrar
+query_escape	Falta una secuencia de escape en la cadena o no es válida
+query_unicode	Escape Unicode o par sustituto no válido
+query_control	Carácter de control en la cadena
+query_expected	Se esperaba {token}
+oracle_mismatch	El resultado difiere de la referencia
+reference	Referencia
+run	Ejecución
+generated	Se ha generado {path} ({bytes} bytes, semilla {seed}, proporción de registros malformados {ratio})
+panel	Estadísticas de prism
+downstream_closed	El proceso receptor cerró el flujo de salida
+route_scalar	Se solicitó explícitamente el motor escalar
+route_simd	Se solicitó SIMD explícitamente
+route_metal	Se solicitó Metal explícitamente
+route_wgpu	Se solicitó wgpu/WGSL explícitamente
+route_small	La entrada queda por debajo del umbral de la GPU
+route_m5	En Apple M5 Pro se utiliza SIMD en el intervalo medido de hasta 4 GiB
+route_large	Se alcanzó el umbral de la GPU y hay hardware adecuado
+route_cpu	No hay ninguna GPU física adecuada. Se usa SIMD de la CPU.
+route_stdin	Lectura de la entrada estándar en flujo con hilos de la CPU
+page_size	Tamaño de página
+file_bytes	Bytes de entrada
+physical_chunks	Bloques físicos
+scan_ms	Tiempo de escaneo (ms)
+total_ms	Tiempo total (ms)
+oracle_verified	Comprobación con la referencia superada
+oracle_ms	Tiempo de la referencia (ms)
+bytes_scanned	Bytes escaneados
+chunks_processed	Bloques procesados
+tail_residue_bytes	Bytes residuales al final
+clean_quotes	Comillas sin escapar
+structural_chars	Caracteres estructurales
+record_newlines	Separadores de registros
+records	Registros
+unclosed_string_at_eof	Cadena sin cerrar al final del archivo
+trailing_backslash_carry_at_eof	Escape pendiente al final del archivo
+backend	Motor seleccionado
+threads_used	Hilos utilizados
+scan_ms_runs	Tiempos de cada escaneo (ms)
+scan_ms_min	Tiempo mínimo de escaneo (ms)
+scan_ms_median	Mediana del tiempo de escaneo (ms)
+scan_ms_max	Tiempo máximo de escaneo (ms)
+selection_reason	Motivo de la selección
+input_source	Origen de la entrada
+adapter	Adaptador
+adapter_backend	API del adaptador
+adapter_is_software	Adaptador de software
+mmap_ms	Tiempo de mapeo en memoria (ms)
+sieve_or_kernel_ms	Tiempo de prefiltrado o del núcleo de cálculo (ms)
+eval_reduce_ms	Evaluación y reducción (ms)
+io_write_ms	Tiempo de escritura (ms)
+matched_records	Registros coincidentes
+rate_scope	Las tasas se calculan con los tiempos de prefiltrado, ejecución del núcleo, evaluación y reducción.
+geometry	Distribución de la entrada
+na	No aplicable
+yes	Sí
+no	No
+field_engine	Motor solicitado
+field_threads	Hilos de CPU solicitados
+field_repeat	Escaneos cronometrados
+field_batch	Límite del lote de GPU (MiB)
+positive_integer	Introduzca un entero positivo.

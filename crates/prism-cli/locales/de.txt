@@ -1,0 +1,131 @@
+app	Seitenweise ausgerichtetes Scannen von NDJSON-Byteströmen
+datagen	Erzeugt reproduzierbar eine Datei vorgegebener Größe mit sauberen und fehlerhaften Datensätzen.
+scan	Scannt eine fertig geschriebene Datei. Inhalt und Länge müssen während der Speicherabbildung unverändert bleiben.
+query	Filtert die ursprünglichen NDJSON-Datensätze oder aggregiert sie. Für die Standardeingabe den Pfad weglassen oder - angeben.
+usage	Aufruf
+commands	Befehle
+options	Optionen
+arguments	Argumente
+default	Standardwert
+values	Zulässige Werte
+help	Hilfe anzeigen
+help_command	Hilfe zu einem Befehl anzeigen
+version	Version anzeigen
+lang	Sprache für Hilfe und Diagnosemeldungen
+languages	Unterstützte Sprachen
+path	Eingabedatei. Für die Standardeingabe den Pfad weglassen oder - angeben.
+query_expr	Abfrageausdruck zum Filtern oder Aggregieren von Datensätzen
+output	Zielpfad der erzeugten NDJSON-Datei
+target_bytes	Ausgabegröße in Byte oder Binäreinheiten wie 64K, 4MiB oder 1GiB
+seed	Startwert für SplitMix64 in Dezimal- oder Hexadezimalschreibweise
+dirty_ratio	Wahrscheinlichkeit eines unmaskierten Zeilenumbruchs (LF) innerhalb einer Zeichenkette
+gpu_threshold	Mindestdateigröße in MiB für den Versuch mit einer Hardware-GPU (0 für jede Dateigröße). Standardwert 64 MiB. Auf dem Apple M5 Pro wird bis einschließlich 4 GiB SIMD verwendet.
+chunk_mb	Angestrebte Größe physischer Blöcke in MiB
+engine	Rechenbackend. auto verwendet für die Standardeingabe CPU-SIMD und wählt bei Dateien nach Größe.
+batch_mb	Maximale GPU-Stapelgröße in MiB (Standardwert für Metal 256, für wgpu 32)
+stats	Laufzeiten, Eingabeaufteilung und Backend-Diagnosen auf stderr ausgeben
+threads	CPU-Arbeitsthreads. Bei 0 werden die verfügbaren Kerne verwendet.
+repeat	Anzahl der Zeitmessungen für dieselbe Speicherabbildung
+verify_oracle	Jedes Ergebnis mit der unabhängigen skalaren Referenz vergleichen
+json	Maschinenlesbaren Scanbericht als JSON ausgeben
+error	Fehler
+hint_help	Hilfe mit --help anzeigen.
+unknown_arg	Unbekanntes Argument: {arg}
+unknown_cmd	Unbekannter Befehl: {arg}
+required	Erforderliches Argument fehlt: {arg}
+bad_value	Ungültiger Wert {value} für {arg}
+conflict	Widersprüchliches oder mehrfach angegebenes Argument: {arg}
+bad_args	Ungültige Befehlsargumente
+bad_lang	Nicht unterstützte Sprache: {value}
+bad_size	Eine nichtnegative Ganzzahl angeben, optional mit K, M oder G als binärem Größensuffix.
+bad_seed	Einen vorzeichenlosen 64-Bit-Startwert in Dezimal- oder Hexadezimalschreibweise angeben.
+bad_ratio	Eine endliche Wahrscheinlichkeit zwischen 0 und 1 angeben.
+bad_integer	Eine nichtnegative Ganzzahl im zulässigen Bereich angeben.
+stdin_gpu	GPU-Backends benötigen eine speicherabgebildete Datei. Für die Standardeingabe auto oder simd verwenden.
+invalid_page	Ungültige Systemseitengröße
+invalid_chunk	Ungültige Blockgröße für das angeforderte Raster
+size_overflow	Die Größe übersteigt den unterstützten Adressraum
+threads_error	Die Arbeitsthreads konnten nicht konfiguriert werden
+metal_missing	Kein geeignetes Metal-Gerät mit gemeinsamem Speicher
+vulkan_missing	Kein geeigneter wgpu-Rechenadapter
+backend_error	Fehler im Rechenbackend
+invariant	Interne Konsistenzprüfung der Daten fehlgeschlagen
+io_error	Ein-/Ausgabefehler
+file_missing	Datei oder Verzeichnis nicht gefunden
+permission	Zugriff verweigert
+allocation	Speicher konnte nicht reserviert werden
+operation_failed	Vorgang fehlgeschlagen
+query_error	Abfragefehler in Spalte {column}: {detail}
+query_empty	Leere Abfrage
+query_agg	count oder stats(.path) erwartet
+query_trailing	Unerwartete Eingabe am Ende
+query_complex	Abfrage überschreitet die zulässige Komplexität
+query_op	Vergleichsoperator erwartet
+query_type	Dieser Operator unterstützt den Typ des Literals nicht
+query_field	Feldname erwartet
+query_zero	Führende Null in einer Zahl
+query_range	Zahl außerhalb des zulässigen Bereichs
+query_digit	Ziffer erwartet
+query_hex	Vier Hexadezimalziffern erwartet
+query_string	Nicht abgeschlossene Zeichenkette
+query_escape	Fehlende oder ungültige Escape-Sequenz in der Zeichenkette
+query_unicode	Ungültige Unicode-Escape-Sequenz oder ungültiges Surrogatpaar
+query_control	Steuerzeichen in der Zeichenkette
+query_expected	{token} erwartet
+oracle_mismatch	Ergebnis weicht von der Referenz ab
+reference	Referenz
+run	Durchlauf
+generated	{path} erzeugt ({bytes} Byte, Startwert {seed}, Anteil fehlerhafter Datensätze {ratio})
+panel	prism-Statistik
+downstream_closed	Nachgeschaltetes Programm hat die Ausgabe geschlossen
+route_scalar	Skalares Backend ausdrücklich angefordert
+route_simd	SIMD ausdrücklich angefordert
+route_metal	Metal ausdrücklich angefordert
+route_wgpu	wgpu/WGSL ausdrücklich angefordert
+route_small	Eingabe liegt unter dem GPU-Schwellenwert
+route_m5	Auf dem Apple M5 Pro wird im vermessenen Bereich bis 4 GiB SIMD verwendet
+route_large	GPU-Schwellenwert erreicht und geeignete Hardware verfügbar
+route_cpu	Keine geeignete Hardware-GPU verfügbar. CPU-SIMD wird verwendet.
+route_stdin	Standardeingabe wird mit CPU-Arbeitsthreads verarbeitet
+page_size	Seitengröße
+file_bytes	Eingabebytes
+physical_chunks	Physische Blöcke
+scan_ms	Scanzeit (ms)
+total_ms	Gesamtzeit (ms)
+oracle_verified	Referenzprüfung bestanden
+oracle_ms	Referenzlaufzeit (ms)
+bytes_scanned	Gescannte Bytes
+chunks_processed	Verarbeitete Blöcke
+tail_residue_bytes	Restbytes am Ende
+clean_quotes	Unmaskierte Anführungszeichen
+structural_chars	Strukturzeichen
+record_newlines	Datensatztrenner
+records	Datensätze
+unclosed_string_at_eof	Nicht abgeschlossene Zeichenkette am Dateiende
+trailing_backslash_carry_at_eof	Ausstehende Maskierung am Dateiende
+backend	Gewähltes Backend
+threads_used	Verwendete Arbeitsthreads
+scan_ms_runs	Einzelne Scanzeiten (ms)
+scan_ms_min	Minimale Scanzeit (ms)
+scan_ms_median	Median der Scanzeiten (ms)
+scan_ms_max	Maximale Scanzeit (ms)
+selection_reason	Grund für die Auswahl
+input_source	Eingabequelle
+adapter	Adapter
+adapter_backend	Adapter-API
+adapter_is_software	Softwareadapter
+mmap_ms	Zeit für die Speicherabbildung (ms)
+sieve_or_kernel_ms	Zeit für Vorfilter oder Kernel (ms)
+eval_reduce_ms	Auswertung und Reduktion (ms)
+io_write_ms	Ausgabezeit (ms)
+matched_records	Passende Datensätze
+rate_scope	Die Raten basieren auf den Zeiten für Vorfilter, Kernel, Auswertung und Reduktion.
+geometry	Eingabeaufteilung
+na	Nicht anwendbar
+yes	Ja
+no	Nein
+field_engine	Angeforderte Engine
+field_threads	Angeforderte CPU-Threads
+field_repeat	Gemessene Scanläufe
+field_batch	GPU-Stapelgrenze (MiB)
+positive_integer	Geben Sie eine positive ganze Zahl an.

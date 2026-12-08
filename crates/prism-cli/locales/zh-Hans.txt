@@ -1,0 +1,131 @@
+app	按页对齐扫描 NDJSON 字节流
+datagen	按指定大小和种子混合生成标准记录和脏记录。
+scan	扫描已写完的文件。映射期间请保持文件内容和长度不变。
+query	筛选或聚合原始 NDJSON 记录。省略路径或使用 - 可读取标准输入。
+usage	用法
+commands	命令
+options	选项
+arguments	参数
+default	默认值
+values	可用值
+help	显示帮助
+help_command	显示指定命令的帮助
+version	显示版本
+lang	帮助和诊断信息的语言
+languages	支持的语言
+path	输入文件。省略路径或使用 - 可读取标准输入。
+query_expr	用于筛选或聚合记录的查询表达式
+output	生成的 NDJSON 文件的保存路径
+target_bytes	输出大小，单位为字节，也可写作 64K、4MiB 或 1GiB
+seed	十进制或十六进制 SplitMix64 种子
+dirty_ratio	引号内出现未转义换行符 LF 的概率
+gpu_threshold	尝试硬件 GPU 的最小文件大小（MiB），0 表示总是尝试。默认为 64 MiB。Apple M5 Pro 在 4 GiB 以内使用 SIMD。
+chunk_mb	物理块的目标大小（MiB）
+engine	计算后端。auto 对标准输入使用 CPU SIMD，对文件按大小选择硬件。
+batch_mb	GPU 批次上限（MiB），Metal 默认 256，wgpu 默认 32
+stats	将耗时、输入布局与后端诊断写入标准错误
+threads	CPU 工作线程数。0 表示使用可用核心。
+repeat	在同一映射上计时扫描的次数
+verify_oracle	将每次结果与独立标量参考实现核对
+json	以机器可读的 JSON 格式写出扫描报告
+error	错误
+hint_help	使用 --help 查看帮助。
+unknown_arg	无法识别的参数 {arg}
+unknown_cmd	无法识别的命令 {arg}
+required	缺少必需参数 {arg}
+bad_value	参数 {arg} 的值 {value} 无效
+conflict	参数冲突或重复 {arg}
+bad_args	命令参数无效
+bad_lang	不支持的语言 {value}
+bad_size	请输入非负整数，可附加二进制大小后缀 K、M 或 G。
+bad_seed	请输入十进制或十六进制的 64 位无符号种子。
+bad_ratio	请输入 0 到 1 之间的有限概率值。
+bad_integer	请输入允许范围内的非负整数。
+stdin_gpu	GPU 引擎需要映射文件。读取标准输入时请使用 auto 或 simd。
+invalid_page	系统页大小无效
+invalid_chunk	块大小与请求的网格不匹配
+size_overflow	大小超出可用地址空间
+threads_error	无法配置工作线程
+metal_missing	找不到合适的统一内存 Metal 设备
+vulkan_missing	找不到合适的 wgpu 计算适配器
+backend_error	计算后端出错
+invariant	内部数据一致性检查失败
+io_error	输入输出错误
+file_missing	找不到文件或目录
+permission	权限不足
+allocation	无法分配内存
+operation_failed	操作失败
+query_error	查询第 {column} 列出错：{detail}
+query_empty	查询为空
+query_agg	应为 count 或 stats(.path)
+query_trailing	末尾有多余输入
+query_complex	查询复杂度超过上限
+query_op	应为比较运算符
+query_type	运算符不支持此字面量类型
+query_field	应为字段名
+query_zero	数字含多余的前导零
+query_range	数值超出范围
+query_digit	应为数字
+query_hex	应为四个十六进制数字
+query_string	字符串未闭合
+query_escape	字符串转义缺失或无效
+query_unicode	Unicode 转义或代理对无效
+query_control	字符串中含控制字符
+query_expected	应为 {token}
+oracle_mismatch	与标量参考结果不一致
+reference	参考值
+run	运行轮次
+generated	已生成 {path}（{bytes} 字节，种子 {seed}，脏数据比例 {ratio}）
+panel	prism 运行统计
+downstream_closed	下游输出已关闭
+route_scalar	已显式选择标量引擎
+route_simd	已显式选择 SIMD
+route_metal	已显式选择 Metal
+route_wgpu	已显式选择 wgpu/WGSL
+route_small	输入小于 GPU 阈值
+route_m5	Apple M5 Pro 在已测的 4 GiB 范围内使用 SIMD
+route_large	输入达到 GPU 阈值且有合适的硬件
+route_cpu	未找到合适的硬件 GPU，使用 CPU SIMD
+route_stdin	使用 CPU 工作线程处理标准输入流
+page_size	页大小
+file_bytes	输入字节数
+physical_chunks	物理块数
+scan_ms	扫描耗时（ms）
+total_ms	总耗时（ms）
+oracle_verified	参考结果已核验
+oracle_ms	参考实现耗时（ms）
+bytes_scanned	已扫描字节数
+chunks_processed	已处理块数
+tail_residue_bytes	尾部剩余字节数
+clean_quotes	未转义引号数
+structural_chars	结构字符数
+record_newlines	记录终止符数
+records	记录数
+unclosed_string_at_eof	文件末尾有未闭合字符串
+trailing_backslash_carry_at_eof	文件末尾有未完成转义
+backend	选中的后端
+threads_used	实际工作线程数
+scan_ms_runs	各轮扫描耗时（ms）
+scan_ms_min	最短扫描耗时（ms）
+scan_ms_median	扫描耗时中位数（ms）
+scan_ms_max	最长扫描耗时（ms）
+selection_reason	选择原因
+input_source	输入来源
+adapter	适配器
+adapter_backend	适配器 API
+adapter_is_software	软件适配器
+mmap_ms	映射耗时（ms）
+sieve_or_kernel_ms	粗筛或内核耗时（ms）
+eval_reduce_ms	求值与归约耗时（ms）
+io_write_ms	输出耗时（ms）
+matched_records	匹配记录数
+rate_scope	速率根据粗筛、内核、求值与归约的耗时计算。
+geometry	输入布局
+na	不适用
+yes	是
+no	否
+field_engine	请求的计算引擎
+field_threads	请求的 CPU 工作线程数
+field_repeat	计时扫描次数
+field_batch	GPU 批次上限（MiB）
+positive_integer	请输入正整数。
