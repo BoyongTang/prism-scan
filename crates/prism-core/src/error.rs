@@ -1,0 +1,37 @@
+use std::{fmt, io};
+
+#[derive(Debug)]
+pub enum PrismError {
+    Io(io::Error),
+    InvalidPageSize,
+    InvalidChunkSize,
+    Invariant(&'static str),
+}
+
+impl fmt::Display for PrismError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::InvalidPageSize => {
+                write!(f, "page size must be a power of two of at least 64 bytes")
+            }
+            Self::InvalidChunkSize => write!(f, "invalid chunk size for the requested grid"),
+            Self::Invariant(message) => write!(f, "scan invariant failed: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for PrismError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<io::Error> for PrismError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
