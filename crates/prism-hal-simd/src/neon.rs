@@ -67,3 +67,31 @@ pub(super) unsafe fn scan(slice: &[u8], incoming: bool) -> ChunkRawSummary {
     // scan_blocks passes a complete array for both regular and padded blocks.
     unsafe { scan_blocks(slice, incoming, |block| project(block), |x| prefix_xor(x)) }
 }
+
+#[target_feature(enable = "neon,aes")]
+pub(super) unsafe fn sieve(
+    bytes: &[u8],
+    incoming: bool,
+    anchors: &[Vec<u8>],
+) -> crate::sieve::SieveTile {
+    // SAFETY: Dispatch established NEON/AES. Each load in both operations is
+    // entirely inside a 64-byte array, including the zero-padded final block.
+    unsafe {
+        crate::sieve::vector_tile(
+            bytes,
+            incoming,
+            anchors,
+            |b| project(b),
+            |q| prefix_xor(q),
+            |b, byte| {
+                let weights = [1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128];
+                let w = vld1q_u8(weights.as_ptr());
+                let needle = vdupq_n_u8(byte);
+                let [a, c, d, e] = [0, 16, 32, 48]
+                    .map(|offset| vandq_u8(w, vceqq_u8(vld1q_u8(b.as_ptr().add(offset)), needle)));
+                let halves = vpaddq_u8(vpaddq_u8(a, c), vpaddq_u8(d, e));
+                vgetq_lane_u64::<0>(vreinterpretq_u64_u8(vpaddq_u8(halves, halves)))
+            },
+        )
+    }
+}

@@ -88,19 +88,17 @@ inline uint tile_incoming(device const uchar *input, ulong offset, uint incoming
     return uint((offset - pos) & 1) ^ ((pos == 0) ? incoming : 0);
 }
 
-kernel void scan_tiles(device const uchar *input [[buffer(0)]],
-                       device GpuTileSummary *out [[buffer(1)]],
-                       constant uint &batch_incoming_escape [[buffer(2)]],
-                       uint tid [[thread_index_in_threadgroup]],
-                       uint3 group [[threadgroup_position_in_grid]]) {
-    const ulong offset = ulong(group.x) * 16384ul;
-    threadgroup uint tile_in;
-    threadgroup uint carry[2][256];
-    threadgroup uint parity[2][256];
-    threadgroup uint4 counts[256];
-    threadgroup uint quotes[256];
-    threadgroup uint flags;
+struct LexicalWord {
+    Masks masks;
+    ulong clean, in_string;
+    uint outgoing;
+};
 
+// Shared by counting and query sieving; both use the same group carry and
+// quote-prefix semantics, including tiles made entirely of backslashes.
+inline LexicalWord lexical_word(device const uchar *input, ulong offset, uint tid,
+                                uint batch_incoming_escape, threadgroup uint &tile_in,
+                                threadgroup uint (*carry)[256], threadgroup uint (*parity)[256]) {
     if (tid == 0) tile_in = tile_incoming(input, offset, batch_incoming_escape);
     device const ulong *words = reinterpret_cast<device const ulong *>(input + offset);
     Masks m = classify(words + tid * 8);
@@ -136,6 +134,26 @@ kernel void scan_tiles(device const uchar *input [[buffer(0)]],
     }
     uint before = tid == 0 ? 0u : parity[src][tid - 1];
     ulong in_string = local_px ^ (0ul - ulong(before));
+    return {m, clean, in_string, resolve_escapes(m.bs, incoming).outgoing};
+}
+
+kernel void scan_tiles(device const uchar *input [[buffer(0)]],
+                       device GpuTileSummary *out [[buffer(1)]],
+                       constant uint &batch_incoming_escape [[buffer(2)]],
+                       uint tid [[thread_index_in_threadgroup]],
+                       uint3 group [[threadgroup_position_in_grid]]) {
+    const ulong offset = ulong(group.x) * 16384ul;
+    threadgroup uint tile_in;
+    threadgroup uint carry[2][256];
+    threadgroup uint parity[2][256];
+    threadgroup uint4 counts[256];
+    threadgroup uint quotes[256];
+    threadgroup uint flags;
+
+    LexicalWord word = lexical_word(input, offset, tid, batch_incoming_escape, tile_in, carry, parity);
+    Masks m = word.masks;
+    ulong clean = word.clean;
+    ulong in_string = word.in_string;
     ulong closed_nl = m.nl & ~in_string;
     ulong open_nl = m.nl & in_string;
     counts[tid] = uint4(popcount(m.structural & ~in_string),
@@ -158,5 +176,67 @@ kernel void scan_tiles(device const uchar *input [[buffer(0)]],
     if (tid == 0) {
         uint4 total = counts[0];
         out[group.x] = {16384ul, quotes[0], total.x, total.y, total.z, total.w, flags, tile_in};
+    }
+}
+
+struct SieveArgs {
+    uint count;
+    uint lengths[4];
+    uchar bytes[4][16];
+};
+struct GpuSieveTile {
+    ulong newlines[256];
+    ulong outside[256];
+    ulong flags;
+};
+static_assert(sizeof(SieveArgs) == 84 && sizeof(GpuSieveTile) == 4104, "sieve ABI mismatch");
+
+kernel void sieve_tiles_kernel(device const uchar *input [[buffer(0)]],
+                               device GpuSieveTile *out [[buffer(1)]],
+                               constant uint &batch_incoming [[buffer(2)]],
+                               constant SieveArgs &args [[buffer(3)]],
+                               uint tid [[thread_index_in_threadgroup]],
+                               uint3 group [[threadgroup_position_in_grid]]) {
+    const ulong offset = ulong(group.x) * 16384ul;
+    threadgroup uint tile_in;
+    threadgroup uint carry[2][256], parity[2][256], found[256];
+    LexicalWord w = lexical_word(input, offset, tid, batch_incoming, tile_in, carry, parity);
+    out[group.x].newlines[tid] = w.masks.nl;
+    out[group.x].outside[tid] = w.masks.nl & ~w.in_string;
+    device const uchar *tile = input + offset;
+    device const ulong *words = reinterpret_cast<device const ulong *>(tile) + tid * 8;
+    // Each lane probes 64 start positions in parallel with an exact 8-byte
+    // SIMD-within-a-register equality. Confirm only surviving positions.
+    uint hits = w.masks.bs != 0 ? 16u : 0u;
+    for (uint a = 0; a < args.count; ++a) {
+        uint len = args.lengths[a];
+        uint pivot = uint(len > 1 && args.bytes[a][0] == '"');
+        ulong splat = 0x0101010101010101ul * ulong(args.bytes[a][pivot]);
+        bool matched = len == 0;
+        for (uint i = 0; i < 8 && !matched; ++i) {
+            ulong candidates = pack_eight(zero_bytes(words[i] ^ splat));
+            while (candidates && !matched) {
+                uint pos = tid * 64 + i * 8 + uint(ctz(candidates));
+                candidates &= candidates - 1;
+                if (pos < pivot || pos - pivot + len > 16384u) continue;
+                matched = true;
+                for (uint j = 0; j < len; ++j) {
+                    if (tile[pos - pivot + j] != args.bytes[a][j]) { matched = false; break; }
+                }
+            }
+        }
+        hits |= uint(matched) << a;
+    }
+    found[tid] = hits;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint step = 128; step != 0; step >>= 1) {
+        if (tid < step) found[tid] |= found[tid + step];
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 255) {
+        uint required = (1u << args.count) - 1u;
+        uint candidate = uint((found[0] & 16u) || ((found[0] & required) == required));
+        out[group.x].flags = (w.in_string >> 63) | (ulong(candidate) << 1)
+                           | (ulong(w.outgoing) << 2) | (ulong(tile_in) << 3);
     }
 }

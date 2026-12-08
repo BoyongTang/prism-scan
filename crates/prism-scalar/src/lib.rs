@@ -2,36 +2,56 @@
 
 use prism_core::{ChunkKernel, ChunkRawSummary, ScanStats};
 
+/// Independent scalar state retained across arbitrary read boundaries.
+#[derive(Default)]
+pub struct OracleState {
+    stats: ScanStats,
+    ends_with_record_nl: bool,
+}
+
+impl OracleState {
+    pub fn update(&mut self, buf: &[u8]) {
+        if buf.is_empty() {
+            return;
+        }
+        let stats = &mut self.stats;
+        let mut quoted = stats.unclosed_string_at_eof;
+        let mut escaped = stats.trailing_backslash_carry_at_eof;
+        for &byte in buf {
+            if byte == b'\\' {
+                escaped = !escaped;
+                continue;
+            }
+            match byte {
+                b'"' if !escaped => {
+                    quoted = !quoted;
+                    stats.clean_quotes += 1;
+                }
+                b'\n' if !quoted => stats.record_newlines += 1,
+                b'{' | b'}' | b'[' | b']' | b':' | b',' if !quoted => stats.structural_chars += 1,
+                _ => {}
+            }
+            escaped = false;
+        }
+        stats.bytes_scanned += buf.len() as u64;
+        stats.chunks_processed = 1;
+        stats.unclosed_string_at_eof = quoted;
+        stats.trailing_backslash_carry_at_eof = escaped;
+        self.ends_with_record_nl = buf.last() == Some(&b'\n') && !quoted;
+    }
+
+    pub fn finish(mut self) -> ScanStats {
+        self.stats.records = self.stats.record_newlines
+            + u64::from(self.stats.bytes_scanned != 0 && !self.ends_with_record_nl);
+        self.stats
+    }
+}
+
 /// Reference state machine. It never consults a chunk plan or summary.
 pub fn scan_contiguous_oracle(buf: &[u8]) -> ScanStats {
-    let mut stats = ScanStats {
-        bytes_scanned: buf.len() as u64,
-        chunks_processed: usize::from(!buf.is_empty()),
-        ..ScanStats::default()
-    };
-    let mut quoted = false;
-    let mut escaped = false;
-    for &byte in buf {
-        if byte == b'\\' {
-            escaped = !escaped;
-            continue;
-        }
-        match byte {
-            b'"' if !escaped => {
-                quoted = !quoted;
-                stats.clean_quotes += 1;
-            }
-            b'\n' if !quoted => stats.record_newlines += 1,
-            b'{' | b'}' | b'[' | b']' | b':' | b',' if !quoted => stats.structural_chars += 1,
-            _ => {}
-        }
-        escaped = false;
-    }
-    let ends_with_record_nl = buf.last() == Some(&b'\n') && !quoted;
-    stats.records = stats.record_newlines + u64::from(!buf.is_empty() && !ends_with_record_nl);
-    stats.unclosed_string_at_eof = quoted;
-    stats.trailing_backslash_carry_at_eof = escaped;
-    stats
+    let mut oracle = OracleState::default();
+    oracle.update(buf);
+    oracle.finish()
 }
 
 #[derive(Debug, Default, Clone, Copy)]

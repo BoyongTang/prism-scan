@@ -14,6 +14,8 @@ prism-hal-metal.workspace = true
 prism-hal-simd.workspace = true
 prism-scalar.workspace = true
 clap.workspace = true
+prism-query.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

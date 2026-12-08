@@ -9,6 +9,7 @@ pub enum PrismError {
     ThreadPool(String),
     MetalUnavailable,
     Metal(String),
+    QueryParse { column: usize, message: String },
 }
 
 impl fmt::Display for PrismError {
@@ -19,6 +20,7 @@ impl fmt::Display for PrismError {
                 write!(f, "page size must be a power of two of at least 64 bytes")
             }
             Self::InvalidChunkSize => write!(f, "invalid chunk size for the requested grid"),
+            Self::QueryParse { column, message } => write!(f, "query column {column}: {message}"),
             Self::MetalUnavailable => write!(f, "no suitable unified-memory Metal device"),
             Self::Metal(message) => write!(f, "Metal: {message}"),
             Self::ThreadPool(message) => write!(f, "failed to configure scan threads: {message}"),

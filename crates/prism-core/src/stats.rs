@@ -37,22 +37,18 @@ impl ScanStats {
     }
 }
 
-/// Reduce independent summaries in file order. Each bool is the boundary
-/// parity predicted by the planner from the bytes before that slice.
-pub fn reduce_summaries(
-    summaries: impl IntoIterator<Item = (bool, ChunkRawSummary)>,
-    chunks_processed: usize,
-    tail_residue_bytes: usize,
-) -> Result<ScanStats, PrismError> {
-    let mut stats = ScanStats {
-        chunks_processed,
-        tail_residue_bytes,
-        ..ScanStats::default()
-    };
-    let mut last_record_nl = false;
-    for (incoming, raw) in summaries {
+/// Ordered reduction that can span multiple buffers of an unseekable stream.
+#[derive(Default, Clone, Copy)]
+pub struct SummaryReducer {
+    stats: ScanStats,
+    last_record_nl: bool,
+}
+
+impl SummaryReducer {
+    pub fn push(&mut self, incoming: bool, raw: ChunkRawSummary) -> Result<(), PrismError> {
+        let stats = &mut self.stats;
         if raw.bytes_len == 0 {
-            continue;
+            return Ok(());
         }
         if stats.trailing_backslash_carry_at_eof != incoming {
             return Err(PrismError::Invariant(
@@ -62,19 +58,39 @@ pub fn reduce_summaries(
         if stats.unclosed_string_at_eof {
             stats.structural_chars += raw.structural_when_open;
             stats.record_newlines += raw.newlines_when_open;
-            last_record_nl = raw.last_byte_nl_when_open;
+            self.last_record_nl = raw.last_byte_nl_when_open;
         } else {
             stats.structural_chars += raw.structural_when_closed;
             stats.record_newlines += raw.newlines_when_closed;
-            last_record_nl = raw.last_byte_nl_when_closed;
+            self.last_record_nl = raw.last_byte_nl_when_closed;
         }
         stats.bytes_scanned += raw.bytes_len;
         stats.clean_quotes += raw.clean_quotes;
         stats.unclosed_string_at_eof ^= raw.clean_quotes % 2 == 1;
         stats.trailing_backslash_carry_at_eof = raw.outgoing_escape_carry;
+        Ok(())
     }
-    stats.records = stats.record_newlines + u64::from(stats.bytes_scanned != 0 && !last_record_nl);
-    Ok(stats)
+    pub fn finish(mut self, chunks_processed: usize, tail_residue_bytes: usize) -> ScanStats {
+        self.stats.chunks_processed = chunks_processed;
+        self.stats.tail_residue_bytes = tail_residue_bytes;
+        self.stats.records = self.stats.record_newlines
+            + u64::from(self.stats.bytes_scanned != 0 && !self.last_record_nl);
+        self.stats
+    }
+}
+
+/// Reduce independent summaries in file order. Each bool is the boundary
+/// parity predicted by the planner from the bytes before that slice.
+pub fn reduce_summaries(
+    summaries: impl IntoIterator<Item = (bool, ChunkRawSummary)>,
+    chunks_processed: usize,
+    tail_residue_bytes: usize,
+) -> Result<ScanStats, PrismError> {
+    let mut state = SummaryReducer::default();
+    for (incoming, raw) in summaries {
+        state.push(incoming, raw)?;
+    }
+    Ok(state.finish(chunks_processed, tail_residue_bytes))
 }
 
 pub trait ChunkKernel: Send + Sync {

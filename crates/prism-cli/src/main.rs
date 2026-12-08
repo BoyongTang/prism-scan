@@ -1,4 +1,5 @@
 mod datagen;
+mod streaming;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use prism_core::{
@@ -7,16 +8,18 @@ use prism_core::{
 };
 use prism_hal_metal::MetalEngine;
 use prism_hal_simd::SimdEngine;
+use prism_query::executor::{execute_mmap_in, execute_stream, QueryBackend, WINDOW_BYTES};
 use prism_scalar::{scan_contiguous_oracle, ScalarEngine};
+use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::error::Error;
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
-const AUTO_METAL_MIN: usize = 64 * MIB;
+const DEFAULT_GPU_THRESHOLD_BYTES: usize = 64 * MIB;
 
 #[derive(Parser)]
 #[command(version, about = "Page-aligned scanning of NDJSON byte streams")]
@@ -43,15 +46,20 @@ enum Command {
     },
     /// Scan a finalized file. Keep its contents and length stable while mapped.
     Scan(ScanArgs),
+    /// Filter original NDJSON records or aggregate them. Omit PATH or use - for stdin.
+    Query(QueryArgs),
 }
 
 #[derive(Args)]
 struct ScanArgs {
-    path: PathBuf,
+    /// Finalized file, or "-" (default) for a stream of bytes on stdin.
+    path: Option<PathBuf>,
+    #[arg(long, default_value_t = DEFAULT_GPU_THRESHOLD_BYTES / MIB)]
+    gpu_threshold_mb: usize,
     /// Target size of each physical chunk in MiB.
     #[arg(long, default_value_t = DEFAULT_MACRO_CHUNK_BYTES / MIB)]
     chunk_mb: usize,
-    /// Auto tries unified-memory Metal from 64 MiB and otherwise uses CPU SIMD.
+    /// Auto uses CPU SIMD for stdin and tries unified-memory Metal above the file threshold.
     #[arg(long, value_enum, default_value = "auto")]
     engine: Engine,
     /// Maximum zero-copy Metal batch size in MiB, further limited by the device.
@@ -67,6 +75,19 @@ struct ScanArgs {
     verify_oracle: bool,
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Args)]
+struct QueryArgs {
+    query: String,
+    path: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "auto")]
+    engine: Engine,
+    #[arg(long, default_value_t = DEFAULT_GPU_THRESHOLD_BYTES / MIB)]
+    gpu_threshold_mb: usize,
+    /// CPU workers for sieving and ordered exact evaluation. Zero selects available cores.
+    #[arg(long, default_value_t = 0)]
+    threads: usize,
 }
 
 #[derive(Copy, Clone, ValueEnum)]
@@ -90,6 +111,7 @@ impl Engine {
     fn select(
         self,
         bytes: usize,
+        threshold: usize,
         threads: usize,
         open_metal: impl FnOnce() -> Result<MetalEngine, PrismError>,
     ) -> Result<(Backend, &'static str), PrismError> {
@@ -101,13 +123,11 @@ impl Engine {
             )),
             Self::Simd => Ok((simd(), "explicit SIMD request")),
             Self::Metal => Ok((Backend::Metal(open_metal()?), "explicit Metal request")),
-            Self::Auto if bytes < AUTO_METAL_MIN => {
-                Ok((simd(), "input below 64 MiB auto threshold"))
-            }
+            Self::Auto if bytes < threshold => Ok((simd(), "input below configured GPU threshold")),
             Self::Auto => match open_metal() {
                 Ok(device) => Ok((
                     Backend::Metal(device),
-                    "input at or above 64 MiB with unified-memory Metal",
+                    "input at or above configured threshold with unified-memory Metal",
                 )),
                 Err(PrismError::MetalUnavailable) => {
                     Ok((simd(), "no suitable unified-memory Metal device"))
@@ -357,13 +377,17 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         .checked_mul(MIB)
         .ok_or("batch size exceeds address space")?;
     let start = Instant::now();
-    let mmap = MmapFile::open(&args.path)?;
+    let threshold = threshold_bytes(args.gpu_threshold_mb)?;
+    let Some(path) = mapped_path(&args.path) else {
+        return streaming::scan(args);
+    };
+    let mmap = MmapFile::open(path)?;
     mmap.advise_sequential();
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
     let (backend, selection_reason) =
         args.engine
-            .select(buf.len(), args.threads, MetalEngine::new)?;
+            .select(buf.len(), threshold, args.threads, MetalEngine::new)?;
     let workers = backend.host_threads(&plan)?;
     let mut runs = Vec::new();
     runs.try_reserve_exact(args.repeat.get())?;
@@ -407,9 +431,84 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn mapped_path(path: &Option<PathBuf>) -> Option<&Path> {
+    path.as_deref().filter(|path| *path != Path::new("-"))
+}
+
+fn threshold_bytes(mib: usize) -> Result<usize, &'static str> {
+    mib.checked_mul(MIB)
+        .ok_or("GPU threshold exceeds address space")
+}
+
+fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {
+    let count = if threads == 0 {
+        std::thread::available_parallelism()?.get()
+    } else {
+        threads
+    };
+    if count > rayon::max_num_threads() {
+        return Err(PrismError::ThreadPool("thread limit exceeded".into()));
+    }
+    ThreadPoolBuilder::new()
+        .num_threads(count)
+        .build()
+        .map_err(|e| PrismError::ThreadPool(e.to_string()))
+}
+
+fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
+    let query = prism_query::parse(&args.query)?;
+    let threshold = threshold_bytes(args.gpu_threshold_mb)?;
+    let pool = worker_pool(args.threads)?;
+    let mut out = BufWriter::with_capacity(WINDOW_BYTES, io::stdout().lock());
+    if let Some(path) = mapped_path(&args.path) {
+        let file = MmapFile::open(path)?;
+        file.advise_sequential();
+        let (selected, _) = args.engine.select(
+            file.as_slice().len(),
+            threshold,
+            args.threads,
+            MetalEngine::new,
+        )?;
+        let backend = match &selected {
+            Backend::Metal(metal) => QueryBackend::Metal(metal),
+            Backend::Cpu(_, _) if matches!(args.engine, Engine::Scalar) => QueryBackend::Scalar,
+            Backend::Cpu(_, _) => QueryBackend::Simd,
+        };
+        execute_mmap_in(&file, &query, backend, Some(&pool), &mut out)?;
+    } else {
+        if matches!(args.engine, Engine::Metal) {
+            return Err("Metal requires a mapped file; use auto or simd for stdin".into());
+        }
+        execute_stream(
+            io::stdin(),
+            &query,
+            matches!(args.engine, Engine::Scalar),
+            Some(&pool),
+            &mut out,
+        )?;
+    }
+    out.flush()?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn broken_pipe(err: &(dyn Error + 'static)) -> bool {
+    let mut cause = Some(err);
+    while let Some(error) = cause {
+        if error
+            .downcast_ref::<io::Error>()
+            .is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
+        {
+            return true;
+        }
+        cause = error.source();
+    }
+    false
+}
+
 fn run() -> Result<ExitCode, Box<dyn Error>> {
     match Cli::parse().command {
         Command::Scan(args) => scan_file(&args),
+        Command::Query(args) => run_query(&args),
         Command::Datagen {
             output,
             target_bytes,
@@ -429,6 +528,9 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
+        if broken_pipe(error.as_ref()) {
+            return ExitCode::SUCCESS;
+        }
         eprintln!("prism-cli: {error}");
         ExitCode::FAILURE
     })
@@ -515,28 +617,48 @@ mod tests {
     fn auto_policy_and_headless_routing() {
         for engine in [Engine::Scalar, Engine::Simd] {
             engine
-                .select(AUTO_METAL_MIN, 1, || panic!("CPU selection probed Metal"))
+                .select(
+                    DEFAULT_GPU_THRESHOLD_BYTES,
+                    DEFAULT_GPU_THRESHOLD_BYTES,
+                    1,
+                    || panic!("CPU selection probed Metal"),
+                )
                 .unwrap();
         }
         let (small, reason) = Engine::Auto
-            .select(AUTO_METAL_MIN - 1, 1, || panic!("small file probed Metal"))
+            .select(
+                DEFAULT_GPU_THRESHOLD_BYTES - 1,
+                DEFAULT_GPU_THRESHOLD_BYTES,
+                1,
+                || panic!("small file probed Metal"),
+            )
             .unwrap();
         assert_eq!(small.name(), SimdEngine::detect().name());
-        assert_eq!(reason, "input below 64 MiB auto threshold");
+        assert_eq!(reason, "input below configured GPU threshold");
         let (headless, reason) = Engine::Auto
-            .select(AUTO_METAL_MIN, 1, || Err(PrismError::MetalUnavailable))
+            .select(
+                DEFAULT_GPU_THRESHOLD_BYTES,
+                DEFAULT_GPU_THRESHOLD_BYTES,
+                1,
+                || Err(PrismError::MetalUnavailable),
+            )
             .unwrap();
         assert_eq!(headless.name(), SimdEngine::detect().name());
         assert_eq!(reason, "no suitable unified-memory Metal device");
         assert!(matches!(
-            Engine::Metal.select(0, 1, || Err(PrismError::MetalUnavailable)),
+            Engine::Metal.select(0, DEFAULT_GPU_THRESHOLD_BYTES, 1, || Err(
+                PrismError::MetalUnavailable
+            )),
             Err(PrismError::MetalUnavailable)
         ));
         // A broken GPU kernel on an available device is a real scan failure.
         assert!(matches!(
-            Engine::Auto.select(AUTO_METAL_MIN, 1, || Err(PrismError::Metal(
-                "shader".into()
-            ))),
+            Engine::Auto.select(
+                DEFAULT_GPU_THRESHOLD_BYTES,
+                DEFAULT_GPU_THRESHOLD_BYTES,
+                1,
+                || Err(PrismError::Metal("shader".into()))
+            ),
             Err(PrismError::Metal(_))
         ));
     }

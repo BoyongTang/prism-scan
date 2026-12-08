@@ -1,0 +1,393 @@
+use prism_core::MmapFile;
+use prism_hal_metal::MetalEngine;
+use prism_query::ast::{AggSpec, Expr, Literal, Number, Op, Predicate, Query};
+use prism_query::executor::{execute_mmap, QueryBackend};
+use prism_query::{json_eval::evaluate, parse};
+use proptest::prelude::*;
+use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
+use serde_json::Value;
+use std::{cmp::Ordering, fs};
+use tempfile::tempdir;
+
+fn lookup<'a>(mut value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    for part in path {
+        value = value.get(part)?;
+    }
+    Some(value)
+}
+
+fn numeric_cmp(value: &serde_json::Number, literal: &Number) -> Ordering {
+    let vi = value
+        .as_i64()
+        .map(i128::from)
+        .or_else(|| value.as_u64().map(i128::from));
+    let (li, lf) = match *literal {
+        Number::I64(n) => (Some(i128::from(n)), n as f64),
+        Number::U64(n) => (Some(i128::from(n)), n as f64),
+        Number::F64(n) => (None, n),
+    };
+    let vf = value.as_f64().unwrap();
+    // First compare like representations. For mixed inputs only equal rounded
+    // doubles can hide a difference, and that happens only at integral values.
+    if let (Some(a), Some(b)) = (vi, li) {
+        return a.cmp(&b);
+    }
+    let order = vf.partial_cmp(&lf).unwrap();
+    if order != Ordering::Equal {
+        return order;
+    }
+    match (vi, li) {
+        (Some(a), None) => a.cmp(&(lf as i128)),
+        (None, Some(b)) => (vf as i128).cmp(&b),
+        _ => order,
+    }
+}
+
+fn compare(value: &Value, op: &Op, literal: &Literal) -> bool {
+    if let Literal::Number(n) = literal {
+        let Value::Number(json) = value else {
+            return false;
+        };
+        let order = numeric_cmp(json, n);
+        return match op {
+            Op::Eq => order.is_eq(),
+            Op::Ne => !order.is_eq(),
+            Op::Gt => order.is_gt(),
+            Op::Ge => order.is_ge(),
+            Op::Lt => order.is_lt(),
+            Op::Le => order.is_le(),
+            Op::Contains => false,
+        };
+    }
+    let eq = match (value, literal) {
+        (Value::String(s), Literal::String(want)) if *op == Op::Contains => {
+            return s.contains(want)
+        }
+        (Value::String(s), Literal::String(want)) => s == want,
+        (Value::Bool(x), Literal::Bool(y)) => x == y,
+        (_, Literal::Null) => value.is_null(),
+        _ => return false,
+    };
+    (*op == Op::Eq && eq) || (*op == Op::Ne && !eq)
+}
+
+fn oracle_expr(expr: &Expr, json: Option<&Value>, line: &[u8]) -> Option<bool> {
+    let sub = |e| oracle_expr(e, json, line);
+    match expr {
+        Expr::Pred(Predicate::Raw(s)) => {
+            Some(s.is_empty() || line.windows(s.len()).any(|w| w == s.as_bytes()))
+        }
+        Expr::Pred(Predicate::Exists(p)) => Some(lookup(json?, p).is_some()),
+        Expr::Pred(Predicate::Compare(p, op, lit)) => {
+            Some(lookup(json?, p).is_some_and(|v| compare(v, op, lit)))
+        }
+        Expr::Not(a) => sub(a).map(|x| !x),
+        Expr::And(a, b) => match (sub(a), sub(b)) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        },
+        Expr::Or(a, b) => match (sub(a), sub(b)) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        },
+    }
+}
+
+#[derive(Default)]
+struct Expected {
+    lines: Vec<u8>,
+    matched: u64,
+    numbers: Vec<f64>,
+}
+
+fn oracle(rows: &[Vec<u8>], final_lf: bool, query: &Query) -> Expected {
+    let mut result = Expected::default();
+    for (i, row) in rows.iter().enumerate() {
+        let value = serde_json::from_slice::<Value>(row).ok();
+        let selected = query.filter.as_ref().map_or(Some(value.is_some()), |e| {
+            oracle_expr(e, value.as_ref(), row)
+        });
+        if selected == Some(true) {
+            result.lines.extend_from_slice(row);
+            if i + 1 < rows.len() || final_lf {
+                result.lines.push(b'\n');
+            }
+            result.matched += 1;
+            if let Some(x) = value
+                .as_ref()
+                .and_then(|v| v.get("n"))
+                .and_then(Value::as_f64)
+            {
+                result.numbers.push(x);
+            }
+        }
+    }
+    result
+}
+
+fn close(actual: f64, wanted: f64) {
+    assert!(
+        (actual - wanted).abs() <= 1e-9 * wanted.abs().max(1.0),
+        "{actual} vs {wanted}"
+    );
+}
+
+fn check_query(mmap: &MmapFile, query: &Query, backend: QueryBackend<'_>, expected: &Expected) {
+    let mut output = Vec::new();
+    let stats = execute_mmap(mmap, query, backend, &mut output).unwrap();
+    assert_eq!(stats.matched_records, expected.matched);
+    match &query.agg {
+        None => assert_eq!(output, expected.lines),
+        Some(AggSpec::Count) => assert_eq!(output, format!("{}\n", expected.matched).as_bytes()),
+        Some(AggSpec::Stats(_)) => {
+            let json: Value = serde_json::from_slice(&output).unwrap();
+            assert_eq!(json["matched_records"].as_u64(), Some(expected.matched));
+            assert_eq!(
+                json["numeric_count"].as_u64(),
+                Some(expected.numbers.len() as u64)
+            );
+            assert_eq!(stats.numeric_count, expected.numbers.len() as u64);
+            let sum: f64 = expected.numbers.iter().sum();
+            close(stats.sum, sum);
+            close(json["sum"].as_f64().unwrap(), sum);
+            let bounds = [
+                ("min", expected.numbers.iter().copied().reduce(f64::min)),
+                ("max", expected.numbers.iter().copied().reduce(f64::max)),
+                (
+                    "mean",
+                    (!expected.numbers.is_empty()).then(|| sum / expected.numbers.len() as f64),
+                ),
+            ];
+            for (name, want) in bounds {
+                if let Some(n) = want {
+                    close(json[name].as_f64().unwrap(), n);
+                } else {
+                    assert_eq!(json.get(name), Some(&Value::Null));
+                }
+            }
+        }
+    }
+}
+
+fn write_rows(path: &std::path::Path, rows: &[Vec<u8>], final_lf: bool) -> MmapFile {
+    let mut data = rows.join(&b'\n');
+    if final_lf {
+        data.push(b'\n');
+    }
+    fs::write(path, data).unwrap();
+    MmapFile::open(path).unwrap()
+}
+
+fn hardware() -> Option<MetalEngine> {
+    MetalEngine::is_available().then(|| MetalEngine::new().unwrap())
+}
+
+fn each_backend(mmap: &MmapFile, query: &Query, metal: Option<&MetalEngine>, expected: &Expected) {
+    check_query(mmap, query, QueryBackend::Scalar, expected);
+    check_query(mmap, query, QueryBackend::Simd, expected);
+    if let Some(m) = metal {
+        check_query(mmap, query, QueryBackend::Metal(m), expected);
+    }
+}
+
+#[test]
+fn split_anchor_survives_all_hardware_sieves() {
+    const TILE: usize = 16384;
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("boundary");
+    let mut pad = b"null".to_vec();
+    pad.resize(TILE - 4 - b"{\"x\":".len() - 1, b' ');
+    let rows = vec![pad, br#"{"x":"payment_error"}"#.to_vec(), vec![b' '; TILE]];
+    let mmap = write_rows(&path, &rows, true);
+    assert!(mmap.as_slice()[16380..].starts_with(b"\"payment_error\""));
+    let q = parse(".x == \"payment_error\"").unwrap();
+    let expected = oracle(&rows, true, &q);
+    assert_eq!(expected.matched, 1);
+    each_backend(&mmap, &q, hardware().as_ref(), &expected);
+}
+
+#[test]
+fn decoded_strings_duplicate_keys_and_precise_numeric_relations() {
+    let row = br#"{"v":null,"\u0076":"aa\u0061b\ud83e\udd80", "x":1,"\u0078":{"n":9007199254740993},"m":18446744073709551615,"f":-0.25, "q\"k":"\b\f\r\t\/\\\""}"#;
+    for (query, matched) in [
+        (".v ~= \"aab🦀\"", true),
+        (".v == \"aaab🦀\"", true),
+        (".v ~= \"\"", true),
+        (".v != null", true),
+        (".missing != null", false),
+        (".v != 1", false),
+        (".x.n > 9007199254740992.0", true),
+        (".x.n == 9007199254740992", false),
+        (".m < 18446744073709551616.0", true),
+        (".m == 18446744073709551615", true),
+        (".f < 0", true),
+        (".f >= 0", false),
+        (r#"."q\"k" == "\b\f\r\t\/\\\"""#, true),
+    ] {
+        let q = parse(query).unwrap();
+        assert_eq!(evaluate(row, &q).is_some(), matched, "{query}");
+        assert_eq!(
+            oracle(&[row.to_vec()], false, &q).matched,
+            u64::from(matched),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn reject_bad_whole_records_and_match_raw_three_valued_logic() {
+    let valid_count = parse("| count").unwrap();
+    for v in [
+        b"{\"a\":1} trailing" as &[u8],
+        br#"{"x":"\ud800"}"#,
+        br#"{"x":"\udc00"}"#,
+        br#"{"x":"\ud800\u0041"}"#,
+        br#"{"a":[true,]}"#,
+        br#"{"a":1e999}"#,
+        br#"{"a":01}"#,
+        b"{\"a\":\"\xff\"}",
+        b"{\"a\":\"x\ny\"}",
+        b"  ",
+        b"{\"a\":.5}",
+    ] {
+        assert!(serde_json::from_slice::<Value>(v).is_err());
+        assert_eq!(evaluate(v, &valid_count), None);
+        assert_eq!(evaluate(v, &parse("not exists(.missing)").unwrap()), None);
+    }
+    for (q, selected) in [
+        ("raw ~= \"BAD\"", true),
+        ("not (raw ~= \"absent\")", true),
+        ("exists(.n) or raw ~= \"BAD\"", true),
+        ("exists(.n) and raw ~= \"BAD\"", false),
+        ("not (exists(.n) and raw ~= \"absent\")", true),
+        ("not exists(.n)", false),
+    ] {
+        assert_eq!(evaluate(b"BAD\xff", &parse(q).unwrap()).is_some(), selected);
+    }
+    for depth in [126, 127, 128, 129] {
+        let mut row = vec![b'['; depth];
+        row.extend(std::iter::repeat(b']').take(depth));
+        let serde_valid = serde_json::from_slice::<Value>(&row).is_ok();
+        assert_eq!(
+            evaluate(&row, &valid_count).is_some(),
+            serde_valid,
+            "depth={depth}"
+        );
+    }
+}
+
+fn make_row(args: [u8; 5]) -> Vec<u8> {
+    let [shape, s, n, f, id] = args;
+    let services = [
+        r#""auth""#,
+        r#""billing""#,
+        r#""\u0061uth""#,
+        r#""line1\nline2""#,
+        r#""quote\"here""#,
+        r#""\ud83e\udd80""#,
+        r#""\u4e2d\u6587""#,
+    ];
+    let nums = [
+        "0", "-0", "1", "-42", "1.25", "-7.75", "5e2", "null", "\"17\"", "true",
+    ];
+    let field = if f % 2 == 0 {
+        "service"
+    } else {
+        r"\u0073ervice"
+    };
+    let service = services[s as usize % services.len()];
+    let number = nums[n as usize % nums.len()];
+    let flag = if f % 3 == 0 {
+        "null"
+    } else if f % 3 == 1 {
+        "true"
+    } else {
+        "false"
+    };
+    let suffix = format!(r#""n":{number},"http":{{"t":{id}}},"flag":{flag}"#);
+    match shape % 12 {
+        0 => b"BAD\xff!".to_vec(),
+        1 => br#"{"service":"auth","n":3,}"#.to_vec(),
+        2 => b"{\"n\":3,\"service\":\"bare\nLF\"}".to_vec(),
+        3 => format!(r#"{{{suffix}}}"#).into_bytes(),
+        4 => format!(r#"{{"service":"auth","{field}":{service},{suffix}}}"#).into_bytes(),
+        5 => format!(r#"{{"service":{service},"n":null}}"#).into_bytes(),
+        _ => format!(r#"{{"{field}":{service},{suffix}}}"#).into_bytes(),
+    }
+}
+
+fn expression(code: [u8; 4]) -> String {
+    let atoms = [
+        r#".service == "auth""#,
+        r#".service != "billing""#,
+        r#".service ~= "文""#,
+        r#".service ~= "quote\"""#,
+        r#".service ~= "\n""#,
+        r#".service == "🦀""#,
+        "exists(.flag)",
+        ".n >= 0",
+        ".n < -3.5",
+        ".flag == true",
+        ".flag == null",
+        ".flag != null",
+        "exists(.http.t)",
+        ".http.t >= 100",
+        r#"raw ~= "BAD""#,
+        r#"raw ~= "auth""#,
+    ];
+    let a = atoms[code[0] as usize % atoms.len()];
+    let b = atoms[code[1] as usize % atoms.len()];
+    let c = atoms[code[2] as usize % atoms.len()];
+    match code[3] % 6 {
+        0 => a.into(),
+        1 => format!("not ({a} or {b})"),
+        2 => format!("({a} or {b}) and {c}"),
+        3 => format!("{a} or (not {b} and {c})"),
+        4 => format!("{a} and {b}"),
+        _ => format!("{a} or {b}"),
+    }
+}
+
+#[test]
+fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("cases");
+    let metal = hardware();
+    let strategy = (
+        prop::collection::vec(any::<[u8; 5]>(), 2..=10),
+        any::<[u8; 4]>(),
+        any::<bool>(),
+    );
+    let mut runner = TestRunner::new(Config {
+        cases: 10_000,
+        source_file: Some(file!()),
+        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("regressions"))),
+        ..Config::default()
+    });
+    runner
+        .run(&strategy, |(seeds, code, final_lf)| {
+            let mut rows: Vec<_> = seeds.into_iter().map(make_row).collect();
+            // A complete tile enters the real Metal sieve for every generated
+            // case. Surround the boundary with ordinary and escaped small rows.
+            let mut pad = b"null".to_vec();
+            let half = rows.len() / 2;
+            let prefix_len: usize = rows[..half].iter().map(|r| r.len() + 1).sum();
+            pad.resize(16384 - prefix_len - 3, b' ');
+            rows.insert(half, pad);
+            let mmap = write_rows(&path, &rows, final_lf);
+            assert!(mmap.as_slice().len() >= 16384);
+            let mut q = parse(&expression(code)).unwrap();
+            let expected = oracle(&rows, final_lf, &q);
+            each_backend(&mmap, &q, metal.as_ref(), &expected);
+            q.agg = Some(AggSpec::Stats(vec!["n".into()]));
+            each_backend(&mmap, &q, metal.as_ref(), &expected);
+            if code[3] % 16 == 0 {
+                q.agg = Some(AggSpec::Count);
+                each_backend(&mmap, &q, metal.as_ref(), &expected);
+            }
+            Ok(())
+        })
+        .unwrap();
+}

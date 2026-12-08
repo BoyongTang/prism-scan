@@ -13,6 +13,13 @@ pub struct LineSegment {
     pub kind: LineSegmentKind,
 }
 
+/// Seal the pending record at the exclusive end of a logical delimiter (or EOF).
+/// The start offset may precede any number of tile or window boundaries.
+pub fn take_record(start: &mut usize, end: usize) -> std::ops::Range<usize> {
+    debug_assert!(*start < end);
+    std::mem::replace(start, end)..end
+}
+
 /// Plan byte ranges for whole logical records. A quoted LF is payload; an
 /// unterminated final record extends through EOF. Adjacent complete records in
 /// one grid cell share an interior segment.
@@ -33,7 +40,8 @@ pub fn plan_line_segments(buf: &[u8], chunk_size: usize) -> Result<Vec<LineSegme
         if end != buf.len() && (b != b'\n' || in_string) {
             continue;
         }
-        let cell = start / chunk_size;
+        let record = take_record(&mut start, end);
+        let cell = record.start / chunk_size;
         let kind = if i / chunk_size == cell {
             LineSegmentKind::ChunkInterior
         } else {
@@ -44,17 +52,15 @@ pub fn plan_line_segments(buf: &[u8], chunk_size: usize) -> Result<Vec<LineSegme
                 && last.kind == kind
                 && last.offset / chunk_size == cell
             {
-                last.len += end - start;
-                start = end;
+                last.len += record.len();
                 continue;
             }
         }
         segments.push(LineSegment {
-            offset: start,
-            len: end - start,
+            offset: record.start,
+            len: record.len(),
             kind,
         });
-        start = end;
     }
     Ok(segments)
 }

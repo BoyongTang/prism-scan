@@ -58,3 +58,30 @@ pub(super) unsafe fn scan(slice: &[u8], incoming: bool) -> ChunkRawSummary {
     // scan_blocks passes a complete array for both regular and padded blocks.
     unsafe { scan_blocks(slice, incoming, |block| project(block), |x| prefix_xor(x)) }
 }
+
+#[target_feature(enable = "avx2,pclmulqdq")]
+pub(super) unsafe fn sieve(
+    bytes: &[u8],
+    incoming: bool,
+    anchors: &[Vec<u8>],
+) -> crate::sieve::SieveTile {
+    // SAFETY: Dispatch established AVX2/PCLMULQDQ. The two unaligned loads
+    // read precisely the complete input or padded block passed by vector_tile.
+    unsafe {
+        crate::sieve::vector_tile(
+            bytes,
+            incoming,
+            anchors,
+            |b| project(b),
+            |q| prefix_xor(q),
+            |b, byte| {
+                let needle = _mm256_set1_epi8(byte as i8);
+                let [lo, hi] = [0, 32].map(|offset| {
+                    let v = _mm256_loadu_si256(b.as_ptr().add(offset).cast());
+                    _mm256_movemask_epi8(_mm256_cmpeq_epi8(v, needle)) as u32 as u64
+                });
+                lo | (hi << 32)
+            },
+        )
+    }
+}

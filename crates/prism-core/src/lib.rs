@@ -12,4 +12,4 @@ pub use error::PrismError;
 pub use executor::{execute_plan, PlanExecutor};
 pub use mmap::{detect_page_size, MmapFile};
 pub use seam::{plan_line_segments, LineSegment, LineSegmentKind};
-pub use stats::{reduce_summaries, ChunkKernel, ChunkRawSummary, ScanStats};
+pub use stats::{reduce_summaries, ChunkKernel, ChunkRawSummary, ScanStats, SummaryReducer};
