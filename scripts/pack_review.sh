@@ -38,16 +38,11 @@ section() {
         }
     }'
 
-    for path in Cargo.toml docs/bench-p1.md; do
-        section "$path"
-        cat "$path"
-    done
-    files ':(glob)**/Cargo.toml' ':(glob)**/*.rs' | LC_ALL=C sort -u |
+    files ':(glob)SPEC-P*.md' ':(glob)docs/bench-p*.md' ':(glob)**/Cargo.toml' ':(glob)**/*.rs' |
+        LC_ALL=C sort -u |
         while IFS= read -r path; do
-            if [[ "$path" != Cargo.toml ]]; then
-                section "$path"
-                cat "$path"
-            fi
+            section "$path"
+            cat "$path"
         done
 } > "$tmp"
 

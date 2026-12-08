@@ -1,18 +1,22 @@
 mod datagen;
 
-use clap::{Parser, Subcommand};
-use prism_core::{ChunkKernel, ChunkPlan, MmapFile, ScanStats, DEFAULT_MACRO_CHUNK_BYTES};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use prism_core::{
+    ChunkKernel, ChunkPlan, MmapFile, PlanExecutor, ScanStats, DEFAULT_MACRO_CHUNK_BYTES,
+};
+use prism_hal_simd::SimdEngine;
 use prism_scalar::{scan_contiguous_oracle, ScalarEngine};
 use std::error::Error;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::num::NonZeroUsize;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
 
 #[derive(Parser)]
-#[command(version, about = "Page-aligned scalar scanning of NDJSON byte streams")]
+#[command(version, about = "Page-aligned scanning of NDJSON byte streams")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -35,16 +39,52 @@ enum Command {
         dirty_ratio: f64,
     },
     /// Scan a finalized file. Keep its contents and length stable while mapped.
-    Scan {
-        path: PathBuf,
-        /// Target size of each physical chunk in MiB.
-        #[arg(long, default_value_t = DEFAULT_MACRO_CHUNK_BYTES / MIB)]
-        chunk_mb: usize,
-        #[arg(long)]
-        verify_oracle: bool,
-        #[arg(long)]
-        json: bool,
-    },
+    Scan(ScanArgs),
+}
+
+#[derive(Args)]
+struct ScanArgs {
+    path: PathBuf,
+    /// Target size of each physical chunk in MiB.
+    #[arg(long, default_value_t = DEFAULT_MACRO_CHUNK_BYTES / MIB)]
+    chunk_mb: usize,
+    /// Select the scalar engine or the best available SIMD backend.
+    #[arg(long, value_enum, default_value = "auto")]
+    engine: Engine,
+    /// Worker threads. Zero selects available logical cores, one forces serial execution.
+    #[arg(long, default_value_t = 0)]
+    threads: usize,
+    /// Number of timed scans over one mapping.
+    #[arg(long, default_value = "1")]
+    repeat: NonZeroUsize,
+    #[arg(long)]
+    verify_oracle: bool,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Copy, Clone, ValueEnum)]
+enum Engine {
+    Auto,
+    Simd,
+    Scalar,
+}
+
+impl Engine {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Simd => "simd",
+            Self::Scalar => "scalar",
+        }
+    }
+
+    fn select(self) -> Box<dyn ChunkKernel> {
+        match self {
+            Self::Auto | Self::Simd => Box::new(SimdEngine::detect()),
+            Self::Scalar => Box::new(ScalarEngine),
+        }
+    }
 }
 
 fn parse_size(value: &str) -> Result<u64, String> {
@@ -89,7 +129,12 @@ fn parse_ratio(value: &str) -> Result<f64, String> {
     }
 }
 
-fn verify(actual: &ScanStats, expected: &ScanStats, err: &mut impl Write) -> io::Result<u8> {
+fn verify(
+    backend: &str,
+    actual: &ScanStats,
+    expected: &ScanStats,
+    err: &mut impl Write,
+) -> io::Result<u8> {
     if actual.semantically_eq(expected) {
         return Ok(0);
     }
@@ -97,7 +142,7 @@ fn verify(actual: &ScanStats, expected: &ScanStats, err: &mut impl Write) -> io:
     macro_rules! differences {
         ($($field:ident),+) => {
             $(if actual.$field != expected.$field {
-                writeln!(err, "{}: scalar={}, oracle={}", stringify!($field), actual.$field, expected.$field)?;
+                writeln!(err, "{}: {backend}={}, oracle={}", stringify!($field), actual.$field, expected.$field)?;
             })+
         };
     }
@@ -113,38 +158,55 @@ fn verify(actual: &ScanStats, expected: &ScanStats, err: &mut impl Write) -> io:
     Ok(2)
 }
 
-struct Report {
+struct Report<'a> {
     page_size: usize,
     file_bytes: usize,
     physical_chunks: usize,
-    scan: Duration,
     total: Duration,
     oracle: Option<Duration>,
-    stats: ScanStats,
+    engine: Engine,
+    backend: &'static str,
+    threads: usize,
+    workers: usize,
+    runs: &'a [(Duration, ScanStats)],
 }
 
-impl Report {
+fn ms(d: Duration) -> String {
+    format!("{:.6}", d.as_secs_f64() * 1e3)
+}
+
+impl Report<'_> {
     fn write(&self, out: &mut impl Write, json: bool) -> io::Result<()> {
-        let ms = |d: Duration| format!("{:.6}", d.as_secs_f64() * 1e3);
+        let (minimum, scan_seconds, maximum) = timing_range(self.runs);
         let rate = |unit: f64| {
             if self.file_bytes == 0 {
                 String::from("0.000000000")
-            } else if self.scan.is_zero() {
+            } else if scan_seconds == 0.0 {
                 String::from("null")
             } else {
-                format!(
-                    "{:.9}",
-                    self.file_bytes as f64 / unit / self.scan.as_secs_f64()
-                )
+                format!("{:.9}", self.file_bytes as f64 / unit / scan_seconds)
             }
         };
-        let s = self.stats;
-        // All values are JSON numbers, booleans or null. The same fields appear in text mode.
+        let s = self.runs[0].1;
+        // Two middle nanosecond readings can have a half-nanosecond median.
+        let mut scan_ms = format!("{:.7}", scan_seconds * 1e3);
+        if scan_ms.ends_with('0') {
+            scan_ms.pop();
+        }
+        // Backend names and engine options are fixed ASCII identifiers.
+        let name = |s: &str| {
+            if json {
+                format!("\"{s}\"")
+            } else {
+                s.to_owned()
+            }
+        };
+        let times: Vec<_> = self.runs.iter().map(|(time, _)| ms(*time)).collect();
         let fields = [
             ("page_size", self.page_size.to_string()),
             ("file_bytes", self.file_bytes.to_string()),
             ("physical_chunks", self.physical_chunks.to_string()),
-            ("scan_ms", ms(self.scan)),
+            ("scan_ms", scan_ms.clone()),
             ("total_ms", ms(self.total)),
             ("GB/s", rate(1e9)),
             ("GiB/s", rate((1_u64 << 30) as f64)),
@@ -173,6 +235,15 @@ impl Report {
                 "trailing_backslash_carry_at_eof",
                 s.trailing_backslash_carry_at_eof.to_string(),
             ),
+            ("engine", name(self.engine.as_str())),
+            ("backend", name(self.backend)),
+            ("threads", self.threads.to_string()),
+            ("threads_used", self.workers.to_string()),
+            ("repeat", times.len().to_string()),
+            ("scan_ms_runs", format!("[{}]", times.join(","))),
+            ("scan_ms_min", ms(minimum)),
+            ("scan_ms_median", scan_ms),
+            ("scan_ms_max", ms(maximum)),
         ];
         if json {
             write!(out, "{{")?;
@@ -192,30 +263,49 @@ impl Report {
     }
 }
 
-fn scan_file(
-    path: &Path,
-    chunk_mb: usize,
-    verify_oracle: bool,
-    json: bool,
-) -> Result<ExitCode, Box<dyn Error>> {
-    let chunk_bytes = chunk_mb
+/// The input contains at least one timed scan, in execution order.
+fn timing_range(runs: &[(Duration, ScanStats)]) -> (Duration, f64, Duration) {
+    let mut times: Vec<_> = runs.iter().map(|(d, _)| *d).collect();
+    times.sort_unstable();
+    let n = times.len();
+    let lower = times[(n - 1) / 2];
+    let upper = times[n / 2];
+    let median_seconds = (lower.as_secs_f64() + upper.as_secs_f64()) / 2.0;
+    (times[0], median_seconds, times[n - 1])
+}
+
+fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
+    let chunk_bytes = args
+        .chunk_mb
         .checked_mul(MIB)
         .ok_or("chunk size exceeds address space")?;
     let start = Instant::now();
-    let mmap = MmapFile::open(path)?;
+    let mmap = MmapFile::open(&args.path)?;
     mmap.advise_sequential();
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
-    let scan_start = Instant::now();
-    let stats = ScalarEngine.scan_plan(&mmap, &plan)?;
-    let scan_end = Instant::now();
-    let oracle = if verify_oracle {
+    let kernel = args.engine.select();
+    let executor = PlanExecutor::new(args.threads);
+    let workers = executor.thread_count(&plan)?;
+    let mut runs = Vec::new();
+    runs.try_reserve_exact(args.repeat.get())?;
+    for _ in 0..args.repeat.get() {
+        let begin = Instant::now();
+        let stats = executor.execute(kernel.as_ref(), &mmap, &plan)?;
+        runs.push((begin.elapsed(), stats));
+    }
+    let total = start.elapsed();
+    let oracle = if args.verify_oracle {
         let begin = Instant::now();
         let expected = scan_contiguous_oracle(buf);
         let elapsed = begin.elapsed();
-        let status = verify(&stats, &expected, &mut io::stderr().lock())?;
-        if status != 0 {
-            return Ok(ExitCode::from(status));
+        let mut err = io::stderr().lock();
+        for (index, (_, actual)) in runs.iter().enumerate() {
+            let status = verify(kernel.name(), actual, &expected, &mut err)?;
+            if status != 0 {
+                writeln!(err, "backend={} run={}", kernel.name(), index + 1)?;
+                return Ok(ExitCode::from(status));
+            }
         }
         Some(elapsed)
     } else {
@@ -225,23 +315,21 @@ fn scan_file(
         page_size: mmap.page_size(),
         file_bytes: buf.len(),
         physical_chunks: plan.chunks.len(),
-        scan: scan_end - scan_start,
-        total: scan_end - start,
+        total,
         oracle,
-        stats,
+        engine: args.engine,
+        backend: kernel.name(),
+        threads: args.threads,
+        workers,
+        runs: &runs,
     }
-    .write(&mut io::stdout().lock(), json)?;
+    .write(&mut io::stdout().lock(), args.json)?;
     Ok(ExitCode::SUCCESS)
 }
 
 fn run() -> Result<ExitCode, Box<dyn Error>> {
     match Cli::parse().command {
-        Command::Scan {
-            path,
-            chunk_mb,
-            verify_oracle,
-            json,
-        } => scan_file(&path, chunk_mb, verify_oracle, json),
+        Command::Scan(args) => scan_file(&args),
         Command::Datagen {
             output,
             target_bytes,
@@ -307,7 +395,7 @@ mod tests {
         };
         let mut errors = Vec::new();
         assert_eq!(
-            verify(&ScanStats::default(), &expected, &mut errors).unwrap(),
+            verify("scalar", &ScanStats::default(), &expected, &mut errors).unwrap(),
             2
         );
         assert_eq!(errors, b"oracle mismatch\nrecords: scalar=0, oracle=1\n");
@@ -317,8 +405,62 @@ mod tests {
             tail_residue_bytes: 17,
             ..expected
         };
-        assert_eq!(verify(&same, &expected, &mut errors).unwrap(), 0);
+        assert_eq!(verify("scalar", &same, &expected, &mut errors).unwrap(), 0);
         assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn repeated_scan_flags_and_defaults() {
+        let Command::Scan(defaults) = Cli::try_parse_from(["prism-cli", "scan", "data"])
+            .unwrap()
+            .command
+        else {
+            unreachable!()
+        };
+        assert_eq!(defaults.engine.as_str(), "auto");
+        assert_eq!(defaults.threads, 0);
+        assert_eq!(defaults.repeat.get(), 1);
+        for (flag, value) in [("--repeat", "0"), ("--engine", "avx2"), ("--threads", "-1")] {
+            assert!(Cli::try_parse_from(["prism-cli", "scan", "data", flag, value]).is_err());
+        }
+    }
+
+    #[test]
+    fn repeated_report_preserves_sample_order_and_half_nanosecond_median() {
+        let runs = [10, 4, 7, 6].map(|ns| (Duration::from_nanos(ns), ScanStats::default()));
+        let (minimum, scan_seconds, maximum) = timing_range(&runs);
+        assert_eq!(minimum.as_nanos(), 4);
+        assert_eq!(maximum.as_nanos(), 10);
+        assert!((scan_seconds * 1e9 - 6.5).abs() < 1e-12);
+        let report = Report {
+            page_size: 64,
+            file_bytes: 13,
+            physical_chunks: 0,
+            total: Duration::from_nanos(40),
+            oracle: None,
+            engine: Engine::Scalar,
+            backend: "scalar",
+            threads: 0,
+            workers: 1,
+            runs: &runs,
+        };
+        let mut out = Vec::new();
+        report.write(&mut out, true).unwrap();
+        let json = String::from_utf8(out).unwrap();
+        for fragment in [
+            r#""scan_ms":0.0000065"#,
+            r#""GB/s":2.000000000"#,
+            r#""oracle_verified":null"#,
+            r#""engine":"scalar""#,
+            r#""backend":"scalar""#,
+            r#""threads":0,"threads_used":1,"repeat":4"#,
+            r#""scan_ms_runs":[0.000010,0.000004,0.000007,0.000006]"#,
+            r#""scan_ms_min":0.000004,"scan_ms_median":0.0000065,"scan_ms_max":0.000010"#,
+        ] {
+            assert!(json.contains(fragment), "{json}: missing {fragment}");
+        }
+        let (_, odd, _) = timing_range(&runs[..3]);
+        assert!((odd * 1e9 - 7.0).abs() < 1e-12);
     }
 
     #[test]
@@ -327,16 +469,19 @@ mod tests {
             page_size: 4096,
             file_bytes: 1 << 30,
             physical_chunks: 64,
-            scan: Duration::from_secs(1),
             total: Duration::from_millis(1005),
             oracle: Some(Duration::from_millis(2)),
-            stats: ScanStats::default(),
+            engine: Engine::Scalar,
+            backend: "scalar",
+            threads: 1,
+            workers: 1,
+            runs: &[(Duration::from_secs(1), ScanStats::default())],
         };
         let mut output = Vec::new();
         report.write(&mut output, true).unwrap();
         assert_eq!(
             std::str::from_utf8(&output).unwrap().trim_end(),
-            r#"{"page_size":4096,"file_bytes":1073741824,"physical_chunks":64,"scan_ms":1000.000000,"total_ms":1005.000000,"GB/s":1.073741824,"GiB/s":1.000000000,"oracle_verified":true,"oracle_ms":2.000000,"bytes_scanned":0,"chunks_processed":0,"tail_residue_bytes":0,"clean_quotes":0,"structural_chars":0,"record_newlines":0,"records":0,"unclosed_string_at_eof":false,"trailing_backslash_carry_at_eof":false}"#
+            r#"{"page_size":4096,"file_bytes":1073741824,"physical_chunks":64,"scan_ms":1000.000000,"total_ms":1005.000000,"GB/s":1.073741824,"GiB/s":1.000000000,"oracle_verified":true,"oracle_ms":2.000000,"bytes_scanned":0,"chunks_processed":0,"tail_residue_bytes":0,"clean_quotes":0,"structural_chars":0,"record_newlines":0,"records":0,"unclosed_string_at_eof":false,"trailing_backslash_carry_at_eof":false,"engine":"scalar","backend":"scalar","threads":1,"threads_used":1,"repeat":1,"scan_ms_runs":[1000.000000],"scan_ms_min":1000.000000,"scan_ms_median":1000.000000,"scan_ms_max":1000.000000}"#
         );
     }
 }

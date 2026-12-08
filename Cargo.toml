@@ -4,6 +4,7 @@ members = [
     "crates/prism-core",
     "crates/prism-scalar",
     "crates/prism-cli",
+    "crates/prism-hal-simd",
 ]
 
 [workspace.package]
@@ -13,6 +14,9 @@ rust-version = "1.80"
 license = "MIT"
 
 [workspace.dependencies]
+proptest = { version = "=1.5.0", default-features = false, features = ["std"] }
+rayon = "=1.10.0"
+prism-hal-simd = { path = "crates/prism-hal-simd" }
 prism-core = { path = "crates/prism-core" }
 prism-scalar = { path = "crates/prism-scalar" }
 memmap2 = "0.9"

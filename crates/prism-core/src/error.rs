@@ -6,6 +6,7 @@ pub enum PrismError {
     InvalidPageSize,
     InvalidChunkSize,
     Invariant(&'static str),
+    ThreadPool(String),
 }
 
 impl fmt::Display for PrismError {
@@ -16,6 +17,7 @@ impl fmt::Display for PrismError {
                 write!(f, "page size must be a power of two of at least 64 bytes")
             }
             Self::InvalidChunkSize => write!(f, "invalid chunk size for the requested grid"),
+            Self::ThreadPool(message) => write!(f, "failed to configure scan threads: {message}"),
             Self::Invariant(message) => write!(f, "scan invariant failed: {message}"),
         }
     }

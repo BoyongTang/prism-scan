@@ -77,38 +77,12 @@ pub fn reduce_summaries(
     Ok(stats)
 }
 
-pub trait ChunkKernel {
+pub trait ChunkKernel: Send + Sync {
     fn name(&self) -> &'static str;
     fn scan_slice(&self, slice: &[u8], incoming_escape: bool) -> ChunkRawSummary;
 
     fn scan_plan(&self, mmap: &MmapFile, plan: &ChunkPlan) -> Result<ScanStats, PrismError> {
-        let buf = mmap.as_slice();
-        plan.validate_layout(buf)?;
-        let chunks = plan
-            .chunks
-            .iter()
-            .map(|c| (c.offset, c.len, c.incoming_escape));
-        let tail = plan
-            .tail_residue
-            .iter()
-            .map(|t| (t.offset, t.len, t.incoming_escape));
-        let summaries = chunks.chain(tail).map(|(offset, len, incoming)| {
-            (
-                incoming,
-                self.scan_slice(&buf[offset..offset + len], incoming),
-            )
-        });
-        let stats = reduce_summaries(
-            summaries,
-            plan.chunks.len(),
-            plan.tail_residue.map_or(0, |t| t.len),
-        )?;
-        if stats.bytes_scanned != buf.len() as u64 {
-            return Err(PrismError::Invariant(
-                "summaries do not cover the mapped bytes",
-            ));
-        }
-        Ok(stats)
+        crate::execute_plan(self, mmap, plan, 1)
     }
 }
 
