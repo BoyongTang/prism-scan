@@ -1,0 +1,162 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// Each group consumes exactly 256 * 64 bytes and emits one cache line.
+// On Apple platforms the low-order byte of each loaded ulong is byte zero.
+struct GpuTileSummary {
+    ulong bytes_len;
+    ulong clean_quotes;
+    ulong structural_when_closed;
+    ulong structural_when_open;
+    ulong newlines_when_closed;
+    ulong newlines_when_open;
+    ulong flags;
+    ulong _reserved; // bit 0: independently calculated incoming escape parity
+};
+static_assert(sizeof(GpuTileSummary) == 64, "Rust/MSL tile summary size mismatch");
+
+struct Masks {
+    ulong bs, quote, nl, structural;
+};
+
+// Exact zero-byte high bits, without borrow propagation across byte lanes.
+inline ulong zero_bytes(ulong x) {
+    const ulong low = 0x7f7f7f7f7f7f7f7ful;
+    return ~(((x & low) + low) | x | low);
+}
+
+// Pack the high bits of eight adjacent bytes into their original order.
+inline ulong pack_eight(ulong high) {
+    return ((high >> 7) * 0x0102040810204080ul) >> 56;
+}
+
+inline Masks classify(device const ulong *words) {
+    const ulong ones = 0x0101010101010101ul;
+    Masks m = {};
+    #pragma unroll
+    for (uint i = 0; i < 8; ++i) {
+        ulong x = words[i];
+        ulong lower = x | (ones * 0x20);
+        ulong structure = zero_bytes(lower ^ (ones * '{'))
+                        | zero_bytes(lower ^ (ones * '}'))
+                        | zero_bytes(x ^ (ones * ':'))
+                        | zero_bytes(x ^ (ones * ','));
+        uint shift = i * 8;
+        m.bs |= pack_eight(zero_bytes(x ^ (ones * '\\'))) << shift;
+        m.quote |= pack_eight(zero_bytes(x ^ (ones * '"'))) << shift;
+        m.nl |= pack_eight(zero_bytes(x ^ (ones * '\n'))) << shift;
+        m.structural |= pack_eight(structure) << shift;
+    }
+    return m;
+}
+
+struct Escapes {
+    ulong mask;
+    uint outgoing;
+};
+
+inline Escapes resolve_escapes(ulong bs, uint incoming) {
+    const ulong even = 0x5555555555555555ul;
+    const ulong odd = ~even;
+    ulong p = bs & ~ulong(incoming);
+    ulong starts = p & ~(p << 1);
+    ulong a = p + (starts & even);
+    ulong b = p + (starts & odd);
+    return {((a ^ p) & odd) | ((b ^ p) & even) | ulong(incoming), uint(b < p)};
+}
+
+inline ulong prefix_xor(ulong q) {
+    q ^= q << 1;
+    q ^= q << 2;
+    q ^= q << 4;
+    q ^= q << 8;
+    q ^= q << 16;
+    return q ^ (q << 32);
+}
+
+inline uint tile_incoming(device const uchar *input, ulong offset, uint incoming) {
+    if (offset == 0) return incoming;
+    if (input[offset - 1] != '\\') return 0;
+    // offset starts at a tile boundary. Every word load stays aligned and in
+    // this batch. At most seven single-byte checks follow the first mixed word.
+    ulong pos = offset;
+    device const ulong *words = reinterpret_cast<device const ulong *>(input);
+    while (pos >= 8 && words[(pos >> 3) - 1] == 0x5c5c5c5c5c5c5c5cul) {
+        pos -= 8;
+    }
+    while (pos != 0 && input[pos - 1] == '\\') --pos;
+    return uint((offset - pos) & 1) ^ ((pos == 0) ? incoming : 0);
+}
+
+kernel void scan_tiles(device const uchar *input [[buffer(0)]],
+                       device GpuTileSummary *out [[buffer(1)]],
+                       constant uint &batch_incoming_escape [[buffer(2)]],
+                       uint tid [[thread_index_in_threadgroup]],
+                       uint3 group [[threadgroup_position_in_grid]]) {
+    const ulong offset = ulong(group.x) * 16384ul;
+    threadgroup uint tile_in;
+    threadgroup uint carry[2][256];
+    threadgroup uint parity[2][256];
+    threadgroup uint4 counts[256];
+    threadgroup uint quotes[256];
+    threadgroup uint flags;
+
+    if (tid == 0) tile_in = tile_incoming(input, offset, batch_incoming_escape);
+    device const ulong *words = reinterpret_cast<device const ulong *>(input + offset);
+    Masks m = classify(words + tid * 8);
+    // Packed (gen,prop), bits 0 and 1. An all-backslash 64-byte block
+    // propagates because 64 is even. Every other block has a fixed output.
+    uint prop = uint(m.bs == ~0ul);
+    uint gen = resolve_escapes(m.bs, 0).outgoing;
+    carry[0][tid] = gen | (prop << 1);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    uint src = 0;
+    for (uint step = 1; step < 256; step <<= 1) {
+        uint right = carry[src][tid];
+        uint left = tid >= step ? carry[src][tid - step] : 2u;
+        uint combined_gen = (right & 1u) | ((right >> 1) & left & 1u);
+        carry[src ^ 1][tid] = combined_gen | (right & left & 2u);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        src ^= 1;
+    }
+    uint prior = tid == 0 ? 2u : carry[src][tid - 1];
+    uint incoming = (prior & 1u) | ((prior >> 1) & tile_in);
+    ulong clean = m.quote & ~resolve_escapes(m.bs, incoming).mask;
+    ulong local_px = prefix_xor(clean);
+    parity[0][tid] = uint(local_px >> 63);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    src = 0;
+    for (uint step = 1; step < 256; step <<= 1) {
+        uint left = tid >= step ? parity[src][tid - step] : 0u;
+        parity[src ^ 1][tid] = parity[src][tid] ^ left;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        src ^= 1;
+    }
+    uint before = tid == 0 ? 0u : parity[src][tid - 1];
+    ulong in_string = local_px ^ (0ul - ulong(before));
+    ulong closed_nl = m.nl & ~in_string;
+    ulong open_nl = m.nl & in_string;
+    counts[tid] = uint4(popcount(m.structural & ~in_string),
+                        popcount(m.structural & in_string),
+                        popcount(closed_nl), popcount(open_nl));
+    quotes[tid] = uint(popcount(clean));
+    if (tid == 255) {
+        uint final_pair = carry[0][255]; // Eight stages leave final data in bank zero.
+        uint outgoing = (final_pair & 1u) | ((final_pair >> 1) & tile_in);
+        flags = uint(closed_nl >> 63) | (uint(open_nl >> 63) << 1) | (outgoing << 2);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint step = 128; step != 0; step >>= 1) {
+        if (tid < step) {
+            counts[tid] += counts[tid + step];
+            quotes[tid] += quotes[tid + step];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 0) {
+        uint4 total = counts[0];
+        out[group.x] = {16384ul, quotes[0], total.x, total.y, total.z, total.w, flags, tile_in};
+    }
+}

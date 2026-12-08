@@ -38,7 +38,7 @@ section() {
         }
     }'
 
-    files ':(glob)SPEC-P*.md' ':(glob)docs/bench-p*.md' ':(glob)**/Cargo.toml' ':(glob)**/*.rs' |
+    files ':(glob)SPEC-P*.md' ':(glob)docs/bench-p*.md' ':(glob)**/Cargo.toml' ':(glob)**/*.rs' ':(glob)**/*.metal' |
         LC_ALL=C sort -u |
         while IFS= read -r path; do
             section "$path"
