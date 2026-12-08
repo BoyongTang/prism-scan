@@ -24,6 +24,15 @@ impl MetalEngine {
         Err(PrismError::MetalUnavailable)
     }
 
+    pub fn scan_profiled(
+        &self,
+        _: &MmapFile,
+        _: &ChunkPlan,
+        _: usize,
+    ) -> Result<(ScanStats, std::time::Duration), PrismError> {
+        Err(PrismError::MetalUnavailable)
+    }
+
     pub fn scan(&self, _: &MmapFile, _: &ChunkPlan, _: usize) -> Result<ScanStats, PrismError> {
         Err(PrismError::MetalUnavailable)
     }

@@ -1,5 +1,6 @@
-use prism_core::MmapFile;
+use prism_core::{MmapFile, PrismError};
 use prism_hal_metal::MetalEngine;
+use prism_hal_vulkan::VulkanEngine;
 use prism_query::ast::{AggSpec, Expr, Literal, Number, Op, Predicate, Query};
 use prism_query::executor::{execute_mmap, QueryBackend};
 use prism_query::{json_eval::evaluate, parse};
@@ -189,11 +190,32 @@ fn hardware() -> Option<MetalEngine> {
     available.then(|| MetalEngine::new().unwrap())
 }
 
-fn each_backend(mmap: &MmapFile, query: &Query, metal: Option<&MetalEngine>, expected: &Expected) {
+fn wgsl_device() -> Option<VulkanEngine> {
+    match VulkanEngine::for_tests(prism_hal_metal::TILE_BYTES) {
+        Ok(engine) => Some(engine),
+        Err(PrismError::VulkanUnavailable)
+            if std::env::var("PRISM_REQUIRE_WGPU").as_deref() != Ok("1") =>
+        {
+            None
+        }
+        Err(error) => panic!("WGSL query device: {error}"),
+    }
+}
+
+fn each_backend(
+    mmap: &MmapFile,
+    query: &Query,
+    metal: Option<&MetalEngine>,
+    wgsl: Option<&VulkanEngine>,
+    expected: &Expected,
+) {
     check_query(mmap, query, QueryBackend::Scalar, expected);
     check_query(mmap, query, QueryBackend::Simd, expected);
     if let Some(m) = metal {
         check_query(mmap, query, QueryBackend::Metal(m), expected);
+    }
+    if let Some(device) = wgsl {
+        check_query(mmap, query, QueryBackend::Vulkan(device), expected);
     }
 }
 
@@ -210,7 +232,13 @@ fn split_anchor_survives_all_hardware_sieves() {
     let q = parse(".x == \"payment_error\"").unwrap();
     let expected = oracle(&rows, true, &q);
     assert_eq!(expected.matched, 1);
-    each_backend(&mmap, &q, hardware().as_ref(), &expected);
+    each_backend(
+        &mmap,
+        &q,
+        hardware().as_ref(),
+        wgsl_device().as_ref(),
+        &expected,
+    );
 }
 
 #[test]
@@ -360,6 +388,7 @@ fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("cases");
     let metal = hardware();
+    let wgsl = wgsl_device();
     let strategy = (
         prop::collection::vec(any::<[u8; 5]>(), 2..=10),
         any::<[u8; 4]>(),
@@ -374,7 +403,7 @@ fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
     runner
         .run(&strategy, |(seeds, code, final_lf)| {
             let mut rows: Vec<_> = seeds.into_iter().map(make_row).collect();
-            // A complete tile enters the real Metal sieve for every generated
+            // A complete tile enters each available GPU sieve for every generated
             // case. Surround the boundary with ordinary and escaped small rows.
             let mut pad = b"null".to_vec();
             let half = rows.len() / 2;
@@ -385,12 +414,12 @@ fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
             assert!(mmap.as_slice().len() >= 16384);
             let mut q = parse(&expression(code)).unwrap();
             let expected = oracle(&rows, final_lf, &q);
-            each_backend(&mmap, &q, metal.as_ref(), &expected);
+            each_backend(&mmap, &q, metal.as_ref(), wgsl.as_ref(), &expected);
             q.agg = Some(AggSpec::Stats(vec!["n".into()]));
-            each_backend(&mmap, &q, metal.as_ref(), &expected);
+            each_backend(&mmap, &q, metal.as_ref(), wgsl.as_ref(), &expected);
             if code[3] % 16 == 0 {
                 q.agg = Some(AggSpec::Count);
-                each_backend(&mmap, &q, metal.as_ref(), &expected);
+                each_backend(&mmap, &q, metal.as_ref(), wgsl.as_ref(), &expected);
             }
             Ok(())
         })
@@ -462,13 +491,18 @@ fn complete_tiles_are_rejected_retained_and_escape_protected_on_each_backend() {
         assert_eq!(actual, want);
     }
     let metal = hardware();
+    let wgsl = wgsl_device();
     if let Some(m) = &metal {
         let tiles = m
             .sieve(&mmap, 0..mmap.as_slice().len(), false, &needles)
             .unwrap();
         assert_eq!(tiles.iter().map(|t| t.candidate).collect::<Vec<_>>(), want);
     }
+    if let Some(device) = &wgsl {
+        let tiles = device.sieve(mmap.as_slice(), false, &needles).unwrap();
+        assert_eq!(tiles.iter().map(|t| t.candidate).collect::<Vec<_>>(), want);
+    }
     let expected = oracle(&rows, true, &q);
     assert_eq!(expected.matched, 2);
-    each_backend(&mmap, &q, metal.as_ref(), &expected);
+    each_backend(&mmap, &q, metal.as_ref(), wgsl.as_ref(), &expected);
 }

@@ -5,11 +5,13 @@ use crate::{json_eval::evaluate, planner::anchors};
 use prism_core::{seam::take_record, MmapFile, PrismError};
 use prism_hal_metal::{MetalEngine, TILE_BYTES};
 use prism_hal_simd::sieve::{sieve_tile, SieveTile};
+use prism_hal_vulkan::VulkanEngine;
 use rayon::prelude::*;
 use rayon::ThreadPool;
 use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::time::{Duration, Instant};
 
 pub const WINDOW_BYTES: usize = 8 * 1024 * 1024;
 
@@ -18,10 +20,21 @@ pub enum QueryBackend<'a> {
     Scalar,
     Simd,
     Metal(&'a MetalEngine),
+    Vulkan(&'a VulkanEngine),
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct QueryProfile {
+    pub input_records: u64,
+    pub input_bytes: u64,
+    pub sieve: Duration,
+    pub eval_reduce: Duration,
+    pub write: Duration,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct QueryStats {
+    pub profile: Option<QueryProfile>,
     pub matched_records: u64,
     pub numeric_count: u64,
     pub sum: f64,
@@ -62,6 +75,15 @@ impl QueryStats {
             self.min = Some(self.min.map_or(lo, |m| m.min(lo)));
             self.max = Some(self.max.map_or(hi, |m| m.max(hi)));
         }
+    }
+
+    fn time_write(&mut self, write: impl FnOnce(&Self) -> io::Result<()>) -> io::Result<()> {
+        let begin = self.profile.as_ref().map(|_| Instant::now());
+        write(self)?;
+        if let (Some(p), Some(begin)) = (&mut self.profile, begin) {
+            p.write += begin.elapsed();
+        }
+        Ok(())
     }
 
     fn write_aggregate(&self, query: &Query, out: &mut impl Write) -> io::Result<()> {
@@ -196,6 +218,9 @@ fn sieve_window(
     anchors: &[Vec<u8>],
     pool: Option<&ThreadPool>,
 ) -> Result<Vec<SieveTile>, PrismError> {
+    if let QueryBackend::Vulkan(device) = backend {
+        return device.sieve(data, incoming, anchors);
+    }
     let mut tiles = Vec::new();
     let mut cpu = data;
     if let QueryBackend::Metal(metal) = backend {
@@ -276,11 +301,16 @@ impl Matches {
 
     fn flush(self, job: &Job<'_>, total: &mut QueryStats, out: &mut impl Write) -> io::Result<()> {
         total.merge(self.stats);
-        if let Some(row) = job.first.filter(|_| self.write_first) {
-            out.write_all(row)?;
-        }
-        for range in self.runs {
-            out.write_all(&job.tile[usize::from(range.start)..usize::from(range.end)])?;
+        if self.write_first || !self.runs.is_empty() {
+            total.time_write(|_| {
+                if let Some(row) = job.first.filter(|_| self.write_first) {
+                    out.write_all(row)?;
+                }
+                for range in self.runs {
+                    out.write_all(&job.tile[usize::from(range.start)..usize::from(range.end)])?;
+                }
+                Ok(())
+            })?;
         }
         Ok(())
     }
@@ -368,6 +398,7 @@ impl<'q> Pipeline<'q> {
         out: &mut impl Write,
     ) -> Result<usize, PrismError> {
         let data = &source[window.clone()];
+        let begin = self.stats.profile.as_ref().map(|_| Instant::now());
         let tiles = sieve_window(
             data,
             self.backend,
@@ -376,12 +407,26 @@ impl<'q> Pipeline<'q> {
             &self.anchors,
             self.pool,
         )?;
+        if let (Some(begin), Some(p)) = (begin, &mut self.stats.profile) {
+            p.sieve += begin.elapsed();
+            p.input_bytes += data.len() as u64;
+        }
+        let eval = self
+            .stats
+            .profile
+            .as_ref()
+            .map(|p| (Instant::now(), p.write));
         let mut jobs = Vec::with_capacity(tiles.len());
         for (index, (summary, tile)) in tiles.iter().zip(data.chunks(TILE_BYTES)).enumerate() {
             let open = self.open;
             self.open ^= summary.odd_quotes;
             self.escape = summary.outgoing_escape;
             let words = tile.len().div_ceil(64);
+            if let Some(p) = &mut self.stats.profile {
+                p.input_records += (0..words)
+                    .map(|i| u64::from(mask(summary, open, i).count_ones()))
+                    .sum::<u64>();
+            }
             let Some(first_word) = (0..words).find(|&w| mask(summary, open, w) != 0) else {
                 continue;
             };
@@ -403,7 +448,7 @@ impl<'q> Pipeline<'q> {
                     .stats
                     .selects_row(&prefix[..prefix.len() - 1], self.query)
                 {
-                    out.write_all(prefix)?;
+                    self.stats.time_write(|_| out.write_all(prefix))?;
                 }
                 prefix.clear();
                 None
@@ -429,14 +474,33 @@ impl<'q> Pipeline<'q> {
         for (job, hits) in jobs.iter().zip(results) {
             hits.flush(job, &mut self.stats, out)?;
         }
+        if let (Some((begin, prev_write)), Some(p)) = (eval, &mut self.stats.profile) {
+            p.eval_reduce += begin.elapsed().saturating_sub(p.write - prev_write);
+        }
         Ok(start)
     }
 
     fn finish(mut self, tail: &[u8], out: &mut impl Write) -> Result<QueryStats, PrismError> {
-        if !tail.is_empty() && self.stats.selects_row(tail, self.query) {
-            out.write_all(tail)?;
+        let eval = self
+            .stats
+            .profile
+            .as_ref()
+            .map(|p| (Instant::now(), p.write));
+        if !tail.is_empty() {
+            if let Some(p) = &mut self.stats.profile {
+                p.input_records += 1;
+            }
+            if self.stats.selects_row(tail, self.query) {
+                self.stats.time_write(|_| out.write_all(tail))?;
+            }
         }
-        self.stats.write_aggregate(self.query, out)?;
+        if let (Some((begin, prev_write)), Some(p)) = (eval, &mut self.stats.profile) {
+            p.eval_reduce += begin.elapsed().saturating_sub(p.write - prev_write);
+        }
+        if self.query.agg.is_some() {
+            self.stats
+                .time_write(|stats| stats.write_aggregate(self.query, out))?;
+        }
         Ok(self.stats)
     }
 }
@@ -457,14 +521,36 @@ pub fn execute_mmap_in(
     pool: Option<&ThreadPool>,
     out: &mut impl Write,
 ) -> Result<QueryStats, PrismError> {
+    execute_mmap_profiled(mmap, query, backend, pool, out, false, WINDOW_BYTES)
+}
+
+pub fn execute_mmap_profiled(
+    mmap: &MmapFile,
+    query: &Query,
+    backend: QueryBackend<'_>,
+    pool: Option<&ThreadPool>,
+    out: &mut impl Write,
+    profile: bool,
+    batch_bytes: usize,
+) -> Result<QueryStats, PrismError> {
     let source = mmap.as_slice();
     let mut pipe = Pipeline::new(query, backend, pool, Some(mmap));
+    pipe.stats.profile = profile.then(QueryProfile::default);
     let mut start = 0;
     let mut prefix = Vec::new();
-    for offset in (0..source.len()).step_by(WINDOW_BYTES) {
+    let window = if matches!(backend, QueryBackend::Metal(_)) {
+        let align = mmap.page_size().max(TILE_BYTES);
+        (WINDOW_BYTES.min(batch_bytes) / align) * align
+    } else {
+        WINDOW_BYTES
+    };
+    if window == 0 {
+        return Err(PrismError::InvalidChunkSize);
+    }
+    for offset in (0..source.len()).step_by(window) {
         start = pipe.window(
             source,
-            offset..offset + WINDOW_BYTES.min(source.len() - offset),
+            offset..offset + window.min(source.len() - offset),
             start,
             &mut prefix,
             out,
@@ -480,19 +566,40 @@ pub fn execute_stream(
     pool: Option<&ThreadPool>,
     out: &mut impl Write,
 ) -> Result<QueryStats, PrismError> {
-    execute_windows(query, scalar, pool, out, |consume| {
-        stream_windows(input, consume)
+    execute_stream_profiled(input, query, scalar, pool, out, false)
+}
+
+pub fn execute_stream_profiled(
+    input: impl Read + Send,
+    query: &Query,
+    scalar: bool,
+    pool: Option<&ThreadPool>,
+    out: &mut impl Write,
+    profile: bool,
+) -> Result<QueryStats, PrismError> {
+    execute_windows(query, scalar, pool, out, profile, |f| {
+        stream_windows(input, f)
     })
 }
 
-/// Read the CLI's stdin, allowing early exit when the downstream pipe closes.
 pub fn execute_stdin(
     query: &Query,
     scalar: bool,
     pool: Option<&ThreadPool>,
     out: &mut impl Write,
 ) -> Result<QueryStats, PrismError> {
-    execute_windows(query, scalar, pool, out, |consume| stdin_windows(consume))
+    execute_stdin_profiled(query, scalar, pool, out, false)
+}
+
+/// CLI stdin can cancel immediately when a downstream consumer closes stdout.
+pub fn execute_stdin_profiled(
+    query: &Query,
+    scalar: bool,
+    pool: Option<&ThreadPool>,
+    out: &mut impl Write,
+    profile: bool,
+) -> Result<QueryStats, PrismError> {
+    execute_windows(query, scalar, pool, out, profile, |f| stdin_windows(f))
 }
 
 type ConsumeWindow<'a> = dyn FnMut(&[u8]) -> Result<(), PrismError> + 'a;
@@ -502,6 +609,7 @@ fn execute_windows(
     scalar: bool,
     pool: Option<&ThreadPool>,
     out: &mut impl Write,
+    profile: bool,
     pump: impl FnOnce(&mut ConsumeWindow<'_>) -> Result<(), PrismError>,
 ) -> Result<QueryStats, PrismError> {
     let backend = if scalar {
@@ -510,6 +618,7 @@ fn execute_windows(
         QueryBackend::Simd
     };
     let mut pipe = Pipeline::new(query, backend, pool, None);
+    pipe.stats.profile = profile.then(QueryProfile::default);
     let mut carry = Vec::new();
     pump(&mut |data| {
         let start = pipe.window(data, 0..data.len(), 0, &mut carry, out)?;
@@ -548,5 +657,47 @@ mod tests {
         assert_eq!(count.stats.matched_records, (TILE_BYTES / 2 - 1) as u64);
         assert!(!count.write_first);
         assert_eq!(count.runs.capacity(), 0);
+    }
+
+    #[test]
+    fn profile_counts_dirty_records_and_times_stitched_interior_and_eof_writes() {
+        #[derive(Default)]
+        struct TimedWriter {
+            output: Vec<u8>,
+            elapsed: Duration,
+        }
+        impl Write for TimedWriter {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                let begin = Instant::now();
+                // Give every call measurable latency, including a stitched
+                // pipe record and an unterminated final record.
+                std::thread::sleep(Duration::from_millis(1));
+                self.output.extend_from_slice(bytes);
+                self.elapsed += begin.elapsed();
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let left = b"{\"x\":\"hit";
+        let right = b"\nend\"}\n{\"hit\":2}\n{}\n{\"hit\":3}";
+        let query = crate::parse(r#"raw ~= "hit""#).unwrap();
+        let mut writer = TimedWriter::default();
+        let stats = execute_windows(&query, false, None, &mut writer, true, |consume| {
+            consume(left)?;
+            consume(right)
+        })
+        .unwrap();
+        assert_eq!(
+            writer.output,
+            b"{\"x\":\"hit\nend\"}\n{\"hit\":2}\n{\"hit\":3}"
+        );
+        assert_eq!(stats.matched_records, 3);
+        let profile = stats.profile.unwrap();
+        assert_eq!(profile.input_records, 4);
+        assert_eq!(profile.input_bytes, (left.len() + right.len()) as u64);
+        assert!(profile.write >= writer.elapsed);
     }
 }

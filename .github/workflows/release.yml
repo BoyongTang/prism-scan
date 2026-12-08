@@ -1,0 +1,58 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: quality
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.target == 'aarch64-apple-darwin' && vars.PRISM_MACOS_RUNNER || matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and archive native executable
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup update stable
+          rustup target add "$TARGET" --toolchain stable
+          cargo +stable build --release --locked --target "$TARGET" -p prism-cli
+          "target/$TARGET/release/prism-cli" --version
+          tar -czf "prism-cli-$TARGET.tar.gz" -C "target/$TARGET/release" prism-cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prism-cli-${{ matrix.target }}
+          path: prism-cli-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: prism-cli-*
+          merge-multiple: true
+          path: dist
+      - name: Publish archives and checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum prism-cli-*.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber prism-cli-*.tar.gz SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

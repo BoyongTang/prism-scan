@@ -15,6 +15,7 @@ def generate(path, size, seed):
     rows = errors = rare = auth_errors = total_latency = 0
     minimum = maximum = None
     rare_digest = hashlib.sha256()
+    auth_digest = hashlib.sha256()
     remaining = size
     # Exclusive creation also protects an existing benchmark or mapped input.
     with path.open("xb", buffering=8 << 20) as out:
@@ -43,12 +44,15 @@ def generate(path, size, seed):
                 rare_digest.update(row)
             if error:
                 errors += 1
-                auth_errors += service == "auth"
+                if service == "auth":
+                    auth_errors += 1
+                    auth_digest.update(row.rstrip() + b"\n")
                 total_latency += latency
                 minimum = latency if minimum is None else min(minimum, latency)
                 maximum = latency if maximum is None else max(maximum, latency)
     return dict(bytes=size, seed=seed, records=rows, rare=rare,
                 rare_sha256=rare_digest.hexdigest(), errors=errors, auth_errors=auth_errors,
+                auth_sha256=auth_digest.hexdigest(),
                 latency_sum=total_latency, latency_min=minimum, latency_max=maximum)
 
 

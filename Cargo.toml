@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/block"]
 members = [
     "crates/prism-core",
     "crates/prism-scalar",
@@ -7,7 +8,13 @@ members = [
     "crates/prism-hal-simd",
     "crates/prism-hal-metal",
     "crates/prism-query",
+    "crates/prism-hal-vulkan",
 ]
+
+# wgpu 22 and metal 0.29 use block 0.1.6 on Apple targets.
+# The upstream crate declares a foreign runtime class with an uninhabited type.
+[patch.crates-io]
+block = { path = "vendor/block" }
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +23,7 @@ rust-version = "1.80"
 license = "MIT"
 
 [workspace.dependencies]
+prism-hal-vulkan = { path = "crates/prism-hal-vulkan" }
 prism-query = { path = "crates/prism-query" }
 proptest = { version = "=1.5.0", default-features = false, features = ["std"] }
 rayon = "=1.10.0"

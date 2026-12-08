@@ -89,6 +89,26 @@ impl MetalEngine {
         autoreleasepool(|_| self.scan_inner(mmap.as_slice(), mmap.page_size(), plan, batch_bytes))
     }
 
+    /// Time the ordered host reduction after all GPU commands have completed.
+    pub fn scan_profiled(
+        &self,
+        mmap: &MmapFile,
+        plan: &ChunkPlan,
+        batch_bytes: usize,
+    ) -> Result<(ScanStats, std::time::Duration), PrismError> {
+        let mut reduce_time = std::time::Duration::ZERO;
+        let stats = autoreleasepool(|_| {
+            self.scan_inner_profiled(
+                mmap.as_slice(),
+                mmap.page_size(),
+                plan,
+                batch_bytes,
+                Some(&mut reduce_time),
+            )
+        })?;
+        Ok((stats, reduce_time))
+    }
+
     /// Sieve native-page-aligned, complete 16 KiB tiles of this mapping.
     /// Compute each LF bitmap on the range's original tile grid. A mapped
     /// start between 16 KiB boundaries uses SIMD for those same tiles.
@@ -177,6 +197,17 @@ impl MetalEngine {
         plan: &ChunkPlan,
         batch_bytes: usize,
     ) -> Result<ScanStats, PrismError> {
+        self.scan_inner_profiled(bytes, page, plan, batch_bytes, None)
+    }
+
+    fn scan_inner_profiled(
+        &self,
+        bytes: &[u8],
+        page: usize,
+        plan: &ChunkPlan,
+        batch_bytes: usize,
+        reduce_time: Option<&mut std::time::Duration>,
+    ) -> Result<ScanStats, PrismError> {
         plan.validate_layout(bytes)?;
         if page != plan.page_size {
             return Err(PrismError::Invariant(
@@ -236,11 +267,15 @@ impl MetalEngine {
         let tail = submit_result?;
         drain_result?;
         results.extend(tail);
+        let begin = reduce_time.as_ref().map(|_| std::time::Instant::now());
         let stats = reduce_summaries(results, plan.chunks.len(), residue)?;
         if stats.bytes_scanned != bytes.len() as u64 {
             return Err(PrismError::Invariant(
                 "Metal summaries do not cover the input",
             ));
+        }
+        if let (Some(elapsed), Some(begin)) = (reduce_time, begin) {
+            *elapsed = begin.elapsed();
         }
         Ok(stats)
     }

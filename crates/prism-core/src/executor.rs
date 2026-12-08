@@ -4,6 +4,7 @@ use crate::{reduce_summaries, ChunkKernel, ChunkPlan, MmapFile, PrismError, Scan
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Reuses a private pool across scans. A sequential or single-slice scan never
 /// initializes Rayon. A zero request uses the process's available parallelism.
@@ -60,6 +61,27 @@ impl PlanExecutor {
         mmap: &MmapFile,
         plan: &ChunkPlan,
     ) -> Result<ScanStats, PrismError> {
+        self.execute_inner(kernel, mmap, plan, false)
+            .map(|(stats, _)| stats)
+    }
+
+    /// Separate the measured ordered reducer from slice scans for CLI profiling.
+    pub fn execute_profiled(
+        &self,
+        kernel: &(impl ChunkKernel + ?Sized),
+        mmap: &MmapFile,
+        plan: &ChunkPlan,
+    ) -> Result<(ScanStats, Duration), PrismError> {
+        self.execute_inner(kernel, mmap, plan, true)
+    }
+
+    fn execute_inner(
+        &self,
+        kernel: &(impl ChunkKernel + ?Sized),
+        mmap: &MmapFile,
+        plan: &ChunkPlan,
+        profile: bool,
+    ) -> Result<(ScanStats, Duration), PrismError> {
         let buf = mmap.as_slice();
         plan.validate_layout(buf)?;
         // Each range is validated and immutable. The tail, if any, is the last
@@ -79,15 +101,23 @@ impl PlanExecutor {
         let chunks = plan.chunks.len();
         let tail_bytes = plan.tail_residue.map_or(0, |t| t.len);
         let indices = 0..chunks + usize::from(tail_bytes != 0);
-        let stats = if let Some(pool) = self.pool_for(plan)? {
-            let raw: Vec<_> = pool.install(|| indices.into_par_iter().map(scan).collect());
-            // IndexedParallelIterator preserves file order. Leave the pool
-            // before checking adjacent carries and propagating quote state.
-            reduce_summaries(
+        let pool = self.pool_for(plan)?;
+        let mut reduce_time = Duration::ZERO;
+        let stats = if profile || pool.is_some() {
+            let raw: Vec<_> = match pool {
+                Some(pool) => pool.install(|| indices.into_par_iter().map(scan).collect()),
+                None => indices.map(scan).collect(),
+            };
+            let begin = profile.then(Instant::now);
+            let stats = reduce_summaries(
                 raw.into_iter().enumerate().map(|(i, s)| (span(i).2, s)),
                 chunks,
                 tail_bytes,
-            )?
+            )?;
+            if let Some(begin) = begin {
+                reduce_time = begin.elapsed();
+            }
+            stats
         } else {
             reduce_summaries(indices.map(|i| (span(i).2, scan(i))), chunks, tail_bytes)?
         };
@@ -96,7 +126,7 @@ impl PlanExecutor {
                 "summaries do not cover the mapped bytes",
             ));
         }
-        Ok(stats)
+        Ok((stats, reduce_time))
     }
 }
 

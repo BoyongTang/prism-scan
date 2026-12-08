@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.target }}
+    env:
+      PRISM_REQUIRE_WGPU: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: macos-arm64
+            arch: arm64
+            page: 16384
+          - runner: ubuntu-latest
+            target: linux-x86_64
+            arch: x86_64
+            page: 4096
+    runs-on: ${{ matrix.target == 'macos-arm64' && vars.PRISM_MACOS_RUNNER || matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify runner and install Rust components
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(getconf PAGESIZE)" = "${{ matrix.page }}"
+          rustup update stable
+          rustup default stable
+          rustup component add rustfmt clippy
+      - name: Select Mesa Lavapipe
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)
+          test -f "$icd"
+          echo "VK_ICD_FILENAMES=$icd" >> "$GITHUB_ENV"
+          mkdir -m 700 "$RUNNER_TEMP/xdg"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg" >> "$GITHUB_ENV"
+      - name: Require native Metal on Apple Silicon
+        if: runner.os == 'macOS'
+        run: echo "PRISM_REQUIRE_METAL=1" >> "$GITHUB_ENV"
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --release
+      - name: Verify SIMD and GPU scans against the scalar oracle
+        run: |
+          cargo build --locked --release -p prism-cli
+          bin=target/release/prism-cli
+          "$bin" datagen --target-bytes 1MiB --output "$RUNNER_TEMP/smoke.ndjson"
+          engine=vulkan
+          simd=simd-avx2
+          if [ "$RUNNER_OS" = macOS ]; then
+            engine=metal
+            simd=simd-neon
+          fi
+          "$bin" scan "$RUNNER_TEMP/smoke.ndjson" --engine simd --verify-oracle --json > "$RUNNER_TEMP/simd.json"
+          jq -e --arg simd "$simd" '.backend == $simd and .oracle_verified' "$RUNNER_TEMP/simd.json"
+          "$bin" scan "$RUNNER_TEMP/smoke.ndjson" --engine "$engine" --verify-oracle --json --stats

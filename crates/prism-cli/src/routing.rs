@@ -1,5 +1,5 @@
 //! File routing for the calibrated CPU and the portable default.
-use super::{Backend, Engine, MetalEngine, PrismError, ScalarEngine, SimdEngine, MIB};
+use super::{Backend, Engine, PrismError, ScalarEngine, SimdEngine, MIB};
 
 const SPEC_THRESHOLD: u64 = 64 << 20;
 const M5_PRO_MEASURED_MAX: u64 = 4 << 30;
@@ -52,7 +52,7 @@ impl AdaptiveDispatcher {
         engine: Engine,
         bytes: usize,
         threads: usize,
-        open_metal: impl FnOnce() -> Result<MetalEngine, PrismError>,
+        open_gpu: impl FnOnce(Engine, bool) -> Result<Backend, PrismError>,
     ) -> Result<(Backend, &'static str), PrismError> {
         let simd = || Backend::cpu(Box::new(SimdEngine::detect()), threads);
         match engine {
@@ -61,15 +61,26 @@ impl AdaptiveDispatcher {
                 "explicit scalar request",
             )),
             Engine::Simd => Ok((simd(), "explicit SIMD request")),
-            Engine::Metal => Ok((Backend::Metal(open_metal()?), "explicit Metal request")),
+            Engine::Metal => Ok((open_gpu(engine, false)?, "explicit Metal request")),
+            Engine::Vulkan => Ok((open_gpu(engine, false)?, "explicit wgpu/WGSL request")),
             Engine::Auto if (bytes as u64) < self.bytes => Ok((simd(), self.simd_reason)),
-            Engine::Auto => match open_metal() {
-                Ok(device) => Ok((Backend::Metal(device), self.metal_reason)),
-                Err(PrismError::MetalUnavailable) => {
-                    Ok((simd(), "no suitable unified-memory Metal device"))
+            Engine::Auto => {
+                let (preferred, reason) = if cfg!(target_os = "macos") {
+                    (Engine::Metal, self.metal_reason)
+                } else {
+                    (Engine::Vulkan, "GPU threshold reached with hardware Vulkan")
+                };
+                match open_gpu(preferred, true) {
+                    Ok(device) => Ok((device, reason)),
+                    Err(PrismError::MetalUnavailable) => {
+                        Ok((simd(), "no suitable unified-memory Metal device"))
+                    }
+                    Err(PrismError::VulkanUnavailable) => {
+                        Ok((simd(), "no suitable hardware Vulkan adapter"))
+                    }
+                    Err(error) => Err(error),
                 }
-                Err(error) => Err(error),
-            },
+            }
         }
     }
 }
@@ -100,7 +111,7 @@ fn host_is_m5_pro() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prism_core::PrismError;
+    use prism_core::{ChunkKernel, PrismError};
 
     #[test]
     fn auto_calibration_stops_at_last_measured_byte() {
@@ -109,7 +120,7 @@ mod tests {
         for bytes in [0, 16 << 20, 64 << 20, 256 << 20, 1 << 30, 4u64 << 30] {
             if let Ok(size) = usize::try_from(bytes) {
                 let (_, reason) = calibrated
-                    .select(Engine::Auto, size, 1, || {
+                    .select(Engine::Auto, size, 1, |_, _| {
                         panic!("probed Metal inside calibrated range")
                     })
                     .unwrap();
@@ -119,17 +130,43 @@ mod tests {
         assert_eq!(standard.bytes, 64 << 20);
         if let Ok(size) = usize::try_from((4u64 << 30) + 1) {
             assert!(matches!(
-                calibrated.select(Engine::Auto, size, 1, || Err(PrismError::Metal(
+                calibrated.select(Engine::Auto, size, 1, |_, _| Err(PrismError::Metal(
                     "probed".into()
                 ))),
                 Err(PrismError::Metal(_))
             ));
         }
         assert!(matches!(
-            standard.select(Engine::Auto, 64 << 20, 1, || Err(PrismError::Metal(
+            standard.select(Engine::Auto, 64 << 20, 1, |_, _| Err(PrismError::Metal(
                 "probed".into()
             ))),
             Err(PrismError::Metal(_))
+        ));
+    }
+
+    #[test]
+    fn auto_probes_platform_hardware_and_only_explicit_wgpu_permits_software() {
+        let forced = AdaptiveDispatcher::resolve(Some(0), || false).unwrap();
+        let (backend, _) = forced
+            .select(Engine::Auto, 0, 1, |preferred, auto| {
+                assert!(auto);
+                if cfg!(target_os = "macos") {
+                    assert!(matches!(preferred, Engine::Metal));
+                    Err(PrismError::MetalUnavailable)
+                } else {
+                    assert!(matches!(preferred, Engine::Vulkan));
+                    Err(PrismError::VulkanUnavailable)
+                }
+            })
+            .unwrap();
+        assert_eq!(backend.name(), SimdEngine::detect().name());
+        assert!(matches!(
+            forced.select(Engine::Vulkan, 0, 1, |preferred, auto| {
+                assert!(!auto);
+                assert!(matches!(preferred, Engine::Vulkan));
+                Err(PrismError::VulkanUnavailable)
+            }),
+            Err(PrismError::VulkanUnavailable)
         ));
     }
 
@@ -138,7 +175,7 @@ mod tests {
         let forced =
             AdaptiveDispatcher::resolve(Some(0), || panic!("unnecessary host detection")).unwrap();
         assert!(matches!(
-            forced.select(Engine::Auto, 32, 1, || Err(PrismError::Metal(
+            forced.select(Engine::Auto, 32, 1, |_, _| Err(PrismError::Metal(
                 "probed".into()
             ))),
             Err(PrismError::Metal(_))
@@ -147,7 +184,7 @@ mod tests {
             AdaptiveDispatcher::resolve(Some(2), || panic!("unnecessary host detection")).unwrap();
         assert_eq!(threshold.bytes, 2 << 20);
         let (_, reason) = threshold
-            .select(Engine::Auto, (2 << 20) - 1, 1, || {
+            .select(Engine::Auto, (2 << 20) - 1, 1, |_, _| {
                 panic!("below override threshold")
             })
             .unwrap();

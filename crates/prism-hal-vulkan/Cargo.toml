@@ -1,0 +1,26 @@
+[package]
+name = "prism-hal-vulkan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+prism-core.workspace = true
+prism-hal-simd.workspace = true
+pollster = "0.3"
+wgpu = { version = "=22.1.0", default-features = false, features = ["wgsl"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "=22.1.0", default-features = false, features = ["metal"] }
+
+[dev-dependencies]
+proptest.workspace = true
+prism-scalar.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+prism-hal-metal.workspace = true

@@ -75,13 +75,26 @@ fn pipe_query_stitches_a_multiwindow_record_and_keeps_final_line_bytes() {
 
 #[test]
 fn early_stdout_close_does_not_wait_for_an_idle_stdin_writer() {
+    check_downstream_close(false);
+}
+
+#[test]
+fn early_stdout_close_with_stats_reports_cancelled_query() {
+    check_downstream_close(true);
+}
+
+fn check_downstream_close(stats: bool) {
     use std::{
         sync::mpsc,
         thread,
         time::{Duration, Instant},
     };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
-        .args(["query", r#"raw ~= "{""#, "--threads", "2"])
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_prism-cli"));
+    cmd.args(["query", r#"raw ~= "{""#, "--threads", "2"]);
+    if stats {
+        cmd.arg("--stats");
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -123,9 +136,10 @@ fn early_stdout_close_does_not_wait_for_an_idle_stdin_writer() {
         "CLI blocked waiting for another stdin read after EPIPE"
     );
     assert!(result.status.success());
-    assert!(
-        result.stderr.is_empty(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    if stats {
+        assert!(stderr.contains("status=downstream_closed"), "{stderr}");
+    } else {
+        assert!(stderr.is_empty(), "{stderr}");
+    }
 }
