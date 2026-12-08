@@ -7,6 +7,7 @@ members = [
     "crates/prism-hal-simd",
     "crates/prism-hal-metal",
     "crates/prism-query",
+    "crates/prism-hal-vulkan",
 ]
 
 [workspace.package]
@@ -16,6 +17,7 @@ rust-version = "1.80"
 license = "MIT"
 
 [workspace.dependencies]
+prism-hal-vulkan = { path = "crates/prism-hal-vulkan" }
 prism-query = { path = "crates/prism-query" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 proptest = { version = "=1.5.0", default-features = false, features = ["std"] }

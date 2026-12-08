@@ -8,8 +8,8 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
     if args.chunk_mb == 0 {
         return Err(PrismError::InvalidChunkSize.into());
     }
-    if matches!(args.engine, Engine::Metal) {
-        return Err("Metal requires a mapped file; use auto or simd for stdin".into());
+    if matches!(args.engine, Engine::Metal | Engine::Vulkan) {
+        return Err("GPU engines require a mapped file; use auto or simd for stdin".into());
     }
     let start = Instant::now();
     let pool = worker_pool(args.threads)?;
@@ -26,6 +26,16 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         args.repeat.get(),
         (Duration::ZERO, SummaryReducer::default()),
     );
+    let batch_mb = batch_bytes(args.batch_mb, false)? / MIB;
+    let mut panel = Panel {
+        source: "stdin",
+        reason: "stdin stream with CPU workers",
+        batch_mb,
+        repeats: args.repeat.get(),
+        backend: kernel.name(),
+        page_size: detect_page_size()?,
+        ..Panel::default()
+    };
     let mut oracle = args.verify_oracle.then(OracleState::default);
     let mut oracle_time = Duration::ZERO;
     let mut carry = false;
@@ -42,11 +52,18 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
                     .map(|(b, &c)| kernel.scan_slice(b, c))
                     .collect()
             });
+            let reduce_begin = args.stats.then(Instant::now);
             for (&c, raw) in incoming.iter().zip(&summaries) {
                 state.push(c, *raw)?;
             }
             carry = summaries.last().unwrap().outgoing_escape_carry;
-            *elapsed += begin.elapsed();
+            let time = begin.elapsed();
+            *elapsed += time;
+            if let Some(t) = reduce_begin {
+                let reduce = t.elapsed();
+                panel.reduce += reduce;
+                panel.kernel += time.saturating_sub(reduce);
+            }
         }
         if let Some(reference) = &mut oracle {
             let begin = Instant::now();
@@ -71,8 +88,10 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
             }
         }
     }
+    let output_start = Instant::now();
+    let mut stdout = io::stdout().lock();
     Report {
-        page_size: detect_page_size()?,
+        page_size: panel.page_size,
         file_bytes: size,
         physical_chunks: 0,
         total,
@@ -80,11 +99,19 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         engine: args.engine,
         backend: kernel.name(),
         selection_reason: "stdin stream with CPU workers",
-        batch_mb: args.batch_mb.get(),
+        batch_mb,
         threads: args.threads,
         workers: pool.current_num_threads(),
         runs: &runs,
     }
-    .write(&mut io::stdout().lock(), args.json)?;
+    .write(&mut stdout, args.json)?;
+    stdout.flush()?;
+    if args.stats {
+        panel.write = output_start.elapsed();
+        panel.total = start.elapsed();
+        panel.bytes = size as u64;
+        panel.records = runs[0].1.records;
+        panel.print()?;
+    }
     Ok(ExitCode::SUCCESS)
 }

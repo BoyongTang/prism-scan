@@ -12,6 +12,7 @@ workspace = true
 prism-core.workspace = true
 prism-hal-metal.workspace = true
 prism-hal-simd.workspace = true
+prism-hal-vulkan.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

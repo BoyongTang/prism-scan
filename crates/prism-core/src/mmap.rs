@@ -10,16 +10,36 @@ pub(crate) fn validate_page_size(size: usize) -> Result<usize, PrismError> {
     }
 }
 
+/// Native virtual page size used for the chunk geometry. Unknown OS families
+/// cannot supply a verified alignment contract and return Unsupported.
 pub fn detect_page_size() -> Result<usize, PrismError> {
     #[cfg(unix)]
-    let size = {
+    {
         // SAFETY: _SC_PAGESIZE is a valid sysconf key; this call takes no pointers.
         let raw = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        usize::try_from(raw).map_err(|_| PrismError::InvalidPageSize)?
-    };
-    #[cfg(not(unix))]
-    let size = 4096;
-    validate_page_size(size)
+        validate_page_size(usize::try_from(raw).map_err(|_| PrismError::InvalidPageSize)?)
+    }
+    #[cfg(windows)]
+    {
+        use std::mem::MaybeUninit;
+        use windows_sys::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
+        let mut info = MaybeUninit::<SYSTEM_INFO>::uninit();
+        // SAFETY: GetSystemInfo unconditionally fills a caller-owned SYSTEM_INFO.
+        // The pointer is aligned, writable, and valid until the call returns.
+        let size = unsafe {
+            GetSystemInfo(info.as_mut_ptr());
+            info.assume_init().dwPageSize
+        };
+        validate_page_size(size as usize)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "virtual page size detection requires Unix or Windows",
+        )
+        .into())
+    }
 }
 
 /// A read-only, offset-zero mapping of a stable input file.

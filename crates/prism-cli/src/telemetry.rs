@@ -1,0 +1,98 @@
+//! Wall-clock diagnostics. All fields go to a separate stderr writer.
+use super::{ms, Backend};
+use std::io::{self, Write};
+use std::time::Duration;
+
+#[derive(Default)]
+pub(super) struct Panel {
+    pub source: &'static str,
+    pub page_size: usize,
+    pub bytes: u64,
+    pub physical_chunks: usize,
+    pub tail: usize,
+    pub backend: &'static str,
+    pub reason: &'static str,
+    pub adapter: Option<String>,
+    pub adapter_api: Option<&'static str>,
+    pub software: Option<bool>,
+    pub batch_mb: usize,
+    pub repeats: usize,
+    pub records: u64,
+    pub matched: Option<u64>,
+    pub mmap: Option<Duration>,
+    pub kernel: Duration,
+    pub reduce: Duration,
+    pub write: Duration,
+    pub total: Duration,
+}
+
+impl Panel {
+    pub fn route(&mut self, backend: &Backend, reason: &'static str) {
+        self.backend = backend.name();
+        self.reason = reason;
+        if let Backend::Vulkan(engine) = backend {
+            self.adapter = Some(engine.name().to_owned());
+            self.adapter_api = Some(engine.adapter_backend());
+            self.software = Some(engine.is_software());
+        }
+    }
+
+    pub fn print(&self) -> io::Result<()> {
+        self.write_to(&mut io::stderr().lock())
+    }
+
+    fn write_to(&self, out: &mut impl Write) -> io::Result<()> {
+        writeln!(out, "prism stats")?;
+        writeln!(
+            out,
+            "input_source={} page_size={} input_bytes={} physical_chunks={} tail_residue_bytes={}",
+            self.source, self.page_size, self.bytes, self.physical_chunks, self.tail
+        )?;
+        writeln!(
+            out,
+            "backend={} selection_reason={} batch_mb={} repeat={}",
+            self.backend, self.reason, self.batch_mb, self.repeats
+        )?;
+        if let (Some(adapter), Some(api), Some(software)) =
+            (&self.adapter, self.adapter_api, self.software)
+        {
+            writeln!(
+                out,
+                "adapter={} adapter_backend={} adapter_is_software={}",
+                adapter, api, software
+            )?;
+        }
+        let map = self.mmap.map_or_else(|| "N/A".into(), ms);
+        writeln!(
+            out,
+            "mmap_ms={} sieve_or_kernel_ms={} eval_reduce_ms={} io_write_ms={} total_ms={}",
+            map,
+            ms(self.kernel),
+            ms(self.reduce),
+            ms(self.write),
+            ms(self.total)
+        )?;
+        writeln!(
+            out,
+            "input_records={} matched_records={}",
+            self.records,
+            self.matched.map_or_else(|| "N/A".into(), |v| v.to_string())
+        )?;
+        let active = (self.kernel + self.reduce).as_secs_f64();
+        let rate = |n: f64| {
+            if active == 0.0 {
+                "N/A".into()
+            } else {
+                format!("{:.9}", n * self.repeats as f64 / active)
+            }
+        };
+        writeln!(
+            out,
+            "GB/s={} GiB/s={} M_records/s={} rate_scope=kernel_plus_eval_reduce",
+            rate(self.bytes as f64 / 1e9),
+            rate(self.bytes as f64 / (1u64 << 30) as f64),
+            rate(self.records as f64 / 1e6)
+        )?;
+        Ok(())
+    }
+}

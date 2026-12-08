@@ -87,6 +87,16 @@ impl MetalEngine {
         plan: &ChunkPlan,
         batch_bytes: usize,
     ) -> Result<ScanStats, PrismError> {
+        self.scan_profiled(mmap, plan, batch_bytes).map(|(s, _)| s)
+    }
+
+    /// Final ordered host reduction, timed after all GPU commands complete.
+    pub fn scan_profiled(
+        &self,
+        mmap: &MmapFile,
+        plan: &ChunkPlan,
+        batch_bytes: usize,
+    ) -> Result<(ScanStats, std::time::Duration), PrismError> {
         autoreleasepool(|_| self.scan_inner(mmap, plan, batch_bytes))
     }
 
@@ -145,7 +155,7 @@ impl MetalEngine {
         mmap: &MmapFile,
         plan: &ChunkPlan,
         batch_bytes: usize,
-    ) -> Result<ScanStats, PrismError> {
+    ) -> Result<(ScanStats, std::time::Duration), PrismError> {
         let bytes = mmap.as_slice();
         plan.validate_layout(bytes)?;
         if batch_bytes == 0 {
@@ -193,13 +203,14 @@ impl MetalEngine {
         let tail = submit_result?;
         drain_result?;
         results.extend(tail);
+        let begin = std::time::Instant::now();
         let stats = reduce_summaries(results, plan.chunks.len(), residue)?;
         if stats.bytes_scanned != bytes.len() as u64 {
             return Err(PrismError::Invariant(
                 "Metal summaries do not cover the input",
             ));
         }
-        Ok(stats)
+        Ok((stats, begin.elapsed()))
     }
 
     fn submit<'a>(
