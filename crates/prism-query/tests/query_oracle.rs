@@ -1,7 +1,7 @@
 use prism_core::{MmapFile, PrismError};
 use prism_hal_metal::MetalEngine;
 use prism_hal_vulkan::VulkanEngine;
-use prism_query::ast::{AggSpec, Expr, Literal, Number, Op, Predicate, Query};
+use prism_query::ast::{AggSpec, Expr, Literal, Number, Op, Predicate, Query, Segment};
 use prism_query::executor::{execute_mmap, QueryBackend};
 use prism_query::{json_eval::evaluate, parse};
 use proptest::prelude::*;
@@ -10,9 +10,12 @@ use serde_json::Value;
 use std::{cmp::Ordering, fs};
 use tempfile::tempdir;
 
-fn lookup<'a>(mut value: &'a Value, path: &[String]) -> Option<&'a Value> {
+fn lookup<'a>(mut value: &'a Value, path: &[Segment]) -> Option<&'a Value> {
     for part in path {
-        value = value.get(part)?;
+        value = match part {
+            Segment::Key(key) => value.get(key)?,
+            Segment::Index(i) => value.get(*i)?,
+        };
     }
     Some(value)
 }
@@ -140,6 +143,9 @@ fn check_query(mmap: &MmapFile, query: &Query, backend: QueryBackend<'_>, expect
     let stats = execute_mmap(mmap, query, backend, &mut output).unwrap();
     assert_eq!(stats.matched_records, expected.matched);
     match &query.agg {
+        Some(AggSpec::GroupCount(_) | AggSpec::Project(_)) => {
+            unreachable!("checked in workflow tests")
+        }
         None => assert_eq!(output, expected.lines),
         Some(AggSpec::Count) => assert_eq!(output, format!("{}\n", expected.matched).as_bytes()),
         Some(AggSpec::Stats(_)) => {
@@ -339,7 +345,8 @@ fn make_row(args: [u8; 5]) -> Vec<u8> {
     } else {
         "false"
     };
-    let suffix = format!(r#""n":{number},"http":{{"t":{id}}},"flag":{flag}"#);
+    let suffix =
+        format!(r#""n":{number},"http":{{"t":{id}}},"errors":[{{"code":{number}}}],"flag":{flag}"#);
     match shape % 12 {
         0 => b"BAD\xff!".to_vec(),
         1 => br#"{"service":"auth","n":3,}"#.to_vec(),
@@ -366,6 +373,8 @@ fn expression(code: [u8; 4]) -> String {
         ".flag == null",
         ".flag != null",
         "exists(.http.t)",
+        "exists(.errors[1].code)",
+        ".errors[0].code > -1",
         ".http.t >= 100",
         r#"raw ~= "BAD""#,
         r#"raw ~= "auth""#,
@@ -505,4 +514,59 @@ fn complete_tiles_are_rejected_retained_and_escape_protected_on_each_backend() {
     let expected = oracle(&rows, true, &q);
     assert_eq!(expected.matched, 2);
     each_backend(&mmap, &q, metal.as_ref(), wgsl.as_ref(), &expected);
+}
+
+#[test]
+fn projection_and_group_limits_match_reference_on_real_hardware_tiles() {
+    use prism_query::executor::QuerySession;
+    let dir = tempdir().unwrap();
+    let rows: Vec<_> = (0..4000)
+        .map(|i| {
+            let key = if i % 3 == 0 {
+                r#""a\u0075th""#
+            } else {
+                r#""db""#
+            };
+            format!(r#"{{"errors":[{{"code":{}}}],"service":{key}}}"#, i % 9).into_bytes()
+        })
+        .collect();
+    let mmap = write_rows(&dir.path().join("array-rows"), &rows, false);
+    let values: Vec<Value> = rows
+        .iter()
+        .map(|row| serde_json::from_slice(row).unwrap())
+        .filter(|v: &Value| v["errors"][0]["code"].as_u64().unwrap() >= 4)
+        .take(1200)
+        .collect();
+    let projections:Vec<_>=values.iter().map(|v|serde_json::json!({"service":v["service"],"code":v["errors"][0]["code"],"unused":null})).collect();
+    let auth = values.iter().filter(|v| v["service"] == "auth").count();
+    let groups = vec![
+        serde_json::json!({"key":"auth","count":auth}),
+        serde_json::json!({"key":"db","count":values.len()-auth}),
+    ];
+    let metal = hardware();
+    let wgsl = wgsl_device();
+    let mut backends = vec![QueryBackend::Scalar, QueryBackend::Simd];
+    if let Some(m) = &metal {
+        backends.push(QueryBackend::Metal(m));
+    }
+    if let Some(g) = &wgsl {
+        backends.push(QueryBackend::Vulkan(g));
+    }
+    for (op, expected) in [
+        ("project(.service,.errors[0].code,.unused)", projections),
+        ("group_by(.service) | count", groups),
+    ] {
+        let query = parse(&format!(".errors[0].code >= 4 | {op}")).unwrap();
+        for &backend in &backends {
+            let mut session = QuerySession::new(&query, Some(1200), false);
+            let mut out = Vec::new();
+            session.mmap(&mmap, backend, None, &mut out, 16384).unwrap();
+            assert_eq!(session.finish(&mut out).unwrap().matched_records, 1200);
+            let actual: Vec<Value> = serde_json::Deserializer::from_slice(&out)
+                .into_iter()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(actual, expected);
+        }
+    }
 }

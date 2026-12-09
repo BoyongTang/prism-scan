@@ -13,13 +13,13 @@ help_command	Bir komutun yardımını göster
 version	Sürümü göster
 lang	Yardım ve tanılama iletilerinin dili
 languages	Desteklenen diller
-path	Girdi dosyası. Standart girdiyi okumak için yolu belirtmeyin ya da - kullanın.
+path	Girdi yolları sırayla işlenir (.gz ve .zst). Standart girdi için - kullanın veya yolları atlayın.
 query_expr	Kayıtları süzmek veya toplulaştırmak için sorgu ifadesi
 output	Üretilecek NDJSON dosyasının hedef yolu
 target_bytes	Çıktı boyutu. Bayt cinsinden veya 64K, 4MiB, 1GiB gibi ikili birimlerle belirtilebilir.
 seed	Onluk veya onaltılık düzende SplitMix64 tohumu
 dirty_ratio	Tırnak içindeki bir dizgede kaçışsız satır sonu (LF) bulunma olasılığı
-gpu_threshold	Fiziksel GPU'yu denemek için gereken en küçük dosya boyutu, MiB cinsinden (0 her boyutta dener). Varsayılan 64 MiB'dir. Apple M5 Pro'da 4 GiB dahil olmak üzere bu boyuta kadar SIMD kullanılır.
+gpu_threshold	GPU denemek için en küçük dosya boyutu (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Fiziksel bloklar için hedef boyut (MiB)
 engine	Hesaplama motoru. auto, standart girdi için CPU üzerinde SIMD kullanır ve dosya boyutuna göre donanım seçer.
 batch_mb	GPU iş grubunun boyut sınırı, MiB cinsinden (varsayılan Metal için 256, wgpu için 32)
@@ -41,7 +41,7 @@ bad_size	Negatif olmayan bir tam sayı kullanın. İsterseniz K, M veya G ikili 
 bad_seed	Onluk veya onaltılık düzende işaretsiz 64 bitlik bir tohum kullanın.
 bad_ratio	0 ile 1 arasında sonlu bir olasılık kullanın.
 bad_integer	İzin verilen aralıkta negatif olmayan bir tam sayı kullanın.
-stdin_gpu	GPU motorları belleğe eşlenmiş bir dosya gerektirir. Standart girdi için auto veya simd kullanın.
+stdin_gpu	GPU bellek eşlemeli dosya gerektirir. Akışlar için auto veya simd kullanın.
 invalid_page	Sistemin bellek sayfası boyutu geçersiz
 invalid_chunk	İstenen ızgara için blok boyutu geçersiz
 size_overflow	Boyut, desteklenen adres alanını aşıyor
@@ -57,7 +57,6 @@ allocation	Bellek ayrılamadı
 operation_failed	İşlem başarısız oldu
 query_error	Sorgunun {column}. sütununda hata: {detail}
 query_empty	Boş sorgu
-query_agg	count veya stats(.path) bekleniyordu
 query_trailing	Sorgunun sonunda beklenmeyen girdi
 query_complex	Sorgu karmaşıklık sınırını aştı
 query_op	Karşılaştırma işleci bekleniyordu
@@ -83,7 +82,6 @@ route_simd	SIMD açıkça istendi
 route_metal	Metal açıkça istendi
 route_wgpu	wgpu/WGSL açıkça istendi
 route_small	Girdi GPU eşiğinin altında
-route_m5	Apple M5 Pro'da ölçüm yapılan 4 GiB'ye kadarki aralıkta SIMD kullanılır
 route_large	GPU eşiğine ulaşıldı ve uygun donanım mevcut
 route_cpu	Uygun fiziksel GPU bulunamadı. CPU üzerinde SIMD kullanılıyor.
 route_stdin	Standart girdi CPU iş parçacıklarıyla akış halinde okunuyor
@@ -129,3 +127,7 @@ field_threads	İstenen CPU iş parçacıkları
 field_repeat	Süresi ölçülen taramalar
 field_batch	GPU toplu işlem sınırı (MiB)
 positive_integer	Pozitif bir tam sayı girin.
+limit	Tüm girdilerde toplam N eşleşme bulununca toplamadan önce dur.
+route_stream	Açılan akış CPU üzerinde işleniyor
+route_multi	Her girdi için ayrı arka uç seçildi
+projection_duplicate	Yinelenen çıktı alanı adı

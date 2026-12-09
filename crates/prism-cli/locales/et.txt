@@ -13,13 +13,13 @@ help_command	Näita käsu abi
 version	Näita versiooni
 lang	Abi ja diagnostika keel
 languages	Toetatud keeled
-path	Sisendfail. stdin-i lugemiseks kasutage märki - või jätke tee ära.
+path	Sisendite teed järjekorras (.gz ja .zst). Standardsisendi jaoks kasuta - või jäta teed ära.
 query_expr	Päringuavaldis kirjete filtreerimiseks või koondamiseks
 output	Loodava NDJSON-faili asukoht
 target_bytes	Väljundi maht baitides või kahendühikutes, nt 64K, 4MiB või 1GiB
 seed	SplitMix64 algväärtus kümnend- või kuueteistkümnendsüsteemis
 dirty_ratio	Varjestamata reavahetuse LF tõenäosus jutumärkidega sõnes
-gpu_threshold	Riistvaralise GPU proovimise failimahu lävi MiB-des (0 proovib alati). Vaikimisi 64 MiB. Apple M5 Pro kasutab kuni 4 GiB-ni SIMD-d.
+gpu_threshold	Vähim failisuurus GPU kasutamiseks (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Füüsilise ploki sihtmaht MiB-des
 engine	Arvutusmootor. auto loeb stdin-i CPU SIMD abil ja valib failide töötleja suuruse järgi.
 batch_mb	GPU partii mahupiirang MiB-des (vaikimisi Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Kasutage mittenegatiivset täisarvu. Vajadusel lisage kahendühiku täh
 bad_seed	Kasutage märgita 64-bitist algväärtust kümnend- või kuueteistkümnendsüsteemis.
 bad_ratio	Sisestage lõplik tõenäosus vahemikus 0 kuni 1.
 bad_integer	Sisestage lubatud vahemikku jääv mittenegatiivne täisarv.
-stdin_gpu	GPU vajab mällu kaardistatud faili. stdin-i jaoks kasutage auto või simd.
+stdin_gpu	GPU vajab mällu kaardistatud faili. Voo jaoks kasuta auto või simd.
 invalid_page	Vigane süsteemi leheküljesuurus
 invalid_chunk	Vigane plokisuurus valitud ruudustiku jaoks
 size_overflow	Suurus ületab toetatud aadressiruumi
@@ -57,7 +57,6 @@ allocation	Mälu eraldamine nurjus
 operation_failed	Toiming nurjus
 query_error	Päringuviga veerus {column}: {detail}
 query_empty	Tühi päring
-query_agg	Oodati count või stats(.path)
 query_trailing	Ootamatu sisend lõpus
 query_complex	Päringu keerukuse piir ületatud
 query_op	Oodati võrdlustehet
@@ -83,7 +82,6 @@ route_simd	SIMD valitud käsitsi
 route_metal	Metal valitud käsitsi
 route_wgpu	wgpu/WGSL valitud käsitsi
 route_small	Sisend jääb alla GPU läve
-route_m5	Apple M5 Pro kasutab mõõdetud vahemikus kuni 4 GiB-ni SIMD-d
 route_large	GPU lävi saavutatud ja sobiv riistvara olemas
 route_cpu	Sobiv riistvaraline GPU puudub, kasutatakse CPU SIMD-d
 route_stdin	stdin-i vootöötlus CPU töölõimedega
@@ -129,3 +127,7 @@ field_threads	Soovitud CPU lõimed
 field_repeat	Ajastatud läbimised
 field_batch	GPU partii piir (MiB)
 positive_integer	Sisestage positiivne täisarv.
+limit	Peatu pärast N vastet kõigi sisendite peale, enne koondamist.
+route_stream	CPU töötleb lahtipakitud voogu
+route_multi	Iga sisendi jaoks valitud mootor
+projection_duplicate	Väljundvälja nimi kordub

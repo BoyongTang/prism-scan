@@ -13,13 +13,13 @@ help_command	Vis hjelp for en kommando
 version	Vis versjonen
 lang	Språk for hjelp og diagnostikk
 languages	Språk som støttes
-path	Inndatafil. Bruk - eller utelat filbanen for å lese standard inn.
+path	Inndatabaner i rekkefølge (.gz og .zst). Bruk - eller utelat banene for standard inn.
 query_expr	Spørringsuttrykk for filtrering eller aggregering av poster
 output	Målfil for genererte NDJSON-data
 target_bytes	Filstørrelse i byte eller binære enheter som 64K, 4MiB og 1GiB
 seed	Startverdi for SplitMix64 i desimal eller heksadesimal form
 dirty_ratio	Sannsynlighet for et ubehandlet LF i en sitert streng
-gpu_threshold	Minste filstørrelse i MiB for GPU. 0 prøver alltid. Standard er 64 MiB. Apple M5 Pro bruker SIMD opptil 4 GiB.
+gpu_threshold	Minste filstørrelse for GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Ønsket fysisk blokkstørrelse i MiB
 engine	Beregningsmotor. auto bruker CPU SIMD for standard inn og velger maskinvare etter filstørrelse.
 batch_mb	Grense for GPU-batch i MiB (Metal 256, wgpu 32 som standard)
@@ -41,7 +41,7 @@ bad_size	Angi et ikke-negativt heltall, eventuelt med binær enhet K, M eller G.
 bad_seed	Angi en 64-bits startverdi uten fortegn i desimal eller heksadesimal form.
 bad_ratio	Angi en endelig sannsynlighet mellom 0 og 1.
 bad_integer	Angi et ikke-negativt heltall innenfor tillatt område.
-stdin_gpu	GPU-motorer krever en minnekartlagt fil. Bruk auto eller simd for standard inn.
+stdin_gpu	GPU krever en minnekartlagt fil. Bruk auto eller simd for strømmer.
 invalid_page	Ugyldig sidestørrelse i systemet
 invalid_chunk	Ugyldig blokkstørrelse for ønsket rutenett
 size_overflow	Størrelsen overskrider adresserommet
@@ -57,7 +57,6 @@ allocation	Minnetildeling mislyktes
 operation_failed	Operasjonen mislyktes
 query_error	Spørringsfeil i kolonne {column}: {detail}
 query_empty	Tom spørring
-query_agg	Forventet count eller stats(.path)
 query_trailing	Uventet etterfølgende inndata
 query_complex	Spørringen er for kompleks
 query_op	Forventet en sammenligningsoperator
@@ -83,7 +82,6 @@ route_simd	SIMD eksplisitt valgt
 route_metal	Metal eksplisitt valgt
 route_wgpu	wgpu/WGSL eksplisitt valgt
 route_small	Inndata under GPU-terskelen
-route_m5	Apple M5 Pro bruker SIMD opptil den målte grensen på 4 GiB
 route_large	GPU-terskelen er nådd med egnet maskinvare
 route_cpu	Ingen egnet GPU. Bruker CPU SIMD
 route_stdin	Standard inn strømmes med CPU-tråder
@@ -129,3 +127,7 @@ field_threads	Ønskede CPU-tråder
 field_repeat	Tidsmålte skanninger
 field_batch	Grense for GPU-parti (MiB)
 positive_integer	Oppgi et positivt heltall.
+limit	Stopp etter totalt N treff fra alle inndata før aggregering.
+route_stream	CPU behandler den dekomprimerte strømmen
+route_multi	Motor valgt per inndata
+projection_duplicate	Duplisert navn på utdatafelt

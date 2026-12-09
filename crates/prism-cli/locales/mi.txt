@@ -13,13 +13,13 @@ help_command	Whakaaturia te āwhina mō tētahi tono
 version	Whakaaturia te putanga
 lang	Te reo mō te āwhina me ngā karere tātaritanga
 languages	Ngā reo e wātea ana
-path	Kōnae tāuru. Waiho te ara kia wātea, whakamahia rānei te - hei pānui i te tāuru paerewa.
+path	Ngā ara tāuru i te raupapa (.gz, .zst). Mō te tāuru paerewa, whakamahia te - me waiho rānei ngā ara.
 query_expr	He pātai hei tātari pūkete, hei tātai rānei i ngā tatauranga
 output	Te ara hei tuhi i te kōnae NDJSON hou
 target_bytes	Te rahi o te putanga ki te paita, ki ngā waeine tāhūrua rānei pērā i te 64K, 4MiB, 1GiB
 seed	Te kākano SplitMix64 hei tau ā-ira, hei tau pūtake-16 rānei
 dirty_ratio	Te tūponotanga ka puta he pūāhua rārangi hou LF kāore i whai tohu escape i roto i tētahi aho kua kōwaetia ki ngā tohukī
-gpu_threshold	Te rahi iti rawa o te kōnae ki te MiB hei whakamātau i te GPU ā-pūmārō (ki te 0, ka whakamātauria ngā rahi katoa). Ko te taunoa he 64 MiB. Ka whakamahia te SIMD i te Apple M5 Pro tae noa ki te 4 GiB.
+gpu_threshold	Te rahi kōnae iti rawa hei whakamātau i te GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Te rahi e hiahiatia ana mō ia poraka ā-tinana ki te MiB
 engine	Pūkaha tātai. Ka whakamahi a auto i te SIMD o te CPU mō te tāuru paerewa, ā, ka kōwhiri pūmārō i runga i te rahi o te kōnae.
 batch_mb	Te rahinga mōrahi o te huinga mahi GPU ki te MiB (ko te taunoa he 256 mō Metal, he 32 mō wgpu)
@@ -41,7 +41,7 @@ bad_size	Whakamahia he tau tōpū kāore i raro i te kore. Ka taea te tāpiri i 
 bad_seed	Whakamahia he kākano 64-moka kore-tohu, hei tau ā-ira, hei tau pūtake-16 rānei.
 bad_ratio	Whakamahia he tūponotanga whai mutunga mai i te 0 ki te 1.
 bad_integer	Whakamahia he tau tōpū kāore i raro i te kore, kei roto hoki i te awhe e whakaaetia ana.
-stdin_gpu	Me whai kōnae kua maherehia ki te pūmahara ngā pūkaha GPU. Mō te tāuru paerewa, whakamahia te auto, te simd rānei.
+stdin_gpu	Me mahere te kōnae ki te pūmahara mō te GPU. Mō ngā rerenga, whakamahia auto, simd rānei.
 invalid_page	Kei te hē te rahi o te whārangi pūnaha
 invalid_chunk	Kei te hē te rahi o te poraka mō te tukutuku i tonoa
 size_overflow	He nui rawa te rahi mō te wāhi wāhitau e tautokona ana
@@ -57,7 +57,6 @@ allocation	Kāore i taea te tohatoha pūmahara
 operation_failed	I rahua te mahi
 query_error	Hapa pātai i te tīwae {column}: {detail}
 query_empty	He pātai kau
-query_agg	Me whai count, stats(.path) rānei
 query_trailing	He tāuru kāore i whakaarotia i te mutunga o te pātai
 query_complex	He whīwhiwhi rawa te pātai mō te tepe kua whakaritea
 query_op	Me whai pūmahi whakataurite
@@ -83,7 +82,6 @@ route_simd	I āta tonoa te SIMD
 route_metal	I āta tonoa te Metal
 route_wgpu	I āta tonoa te wgpu/WGSL
 route_small	Kei raro te rahi o te tāuru i te paepae GPU
-route_m5	Ka whakamahia te SIMD i te Apple M5 Pro i te awhe i inea, tae noa ki te 4 GiB
 route_large	Kua eke ki te paepae GPU, ā, e wātea ana he pūmārō tika
 route_cpu	Kāore he GPU ā-pūmārō e tika ana. Kei te whakamahia te SIMD o te CPU.
 route_stdin	Kei te pānui ngā miro mahi CPU i te awa tāuru paerewa
@@ -129,3 +127,7 @@ field_threads	Ngā miro CPU i tonoa
 field_repeat	Ngā karapa i ine ā-wāhia
 field_batch	Tepe puranga GPU (MiB)
 positive_integer	Tāurua he tau tōpū pai.
+limit	Ka mutu i muri i ngā tāurunga ōrite N puta noa i ngā tāuru katoa, i mua i te whakarāpopoto.
+route_stream	Mā te CPU e tukatuka te rerenga kua wetekina
+route_multi	Ka kōwhiria te pūkaha mō ia tāuru
+projection_duplicate	Kua tāruaruatia te ingoa āpure putanga

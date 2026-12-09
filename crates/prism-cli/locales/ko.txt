@@ -13,13 +13,13 @@ help_command	명령의 도움말 표시
 version	버전 표시
 lang	도움말 및 진단 언어
 languages	지원 언어
-path	입력 파일. 경로를 생략하거나 - 를 쓰면 표준 입력을 읽습니다.
+path	입력 경로를 순서대로 처리합니다(.gz 및 .zst 지원). 표준 입력은 - 를 쓰거나 경로를 생략하세요.
 query_expr	레코드를 필터링하거나 집계할 쿼리 식
 output	생성할 NDJSON 파일의 저장 경로
 target_bytes	출력 크기. 바이트 수 또는 64K, 4MiB, 1GiB 같은 이진 단위로 지정
 seed	10진수 또는 16진수 SplitMix64 시드
 dirty_ratio	따옴표 안에 이스케이프되지 않은 LF가 나타날 확률
-gpu_threshold	하드웨어 GPU를 시도할 최소 파일 크기(MiB). 0이면 항상 시도합니다. 기본값은 64 MiB이며 Apple M5 Pro는 4 GiB까지 SIMD를 사용합니다.
+gpu_threshold	GPU를 시도할 최소 파일 크기 (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	물리 청크의 목표 크기(MiB)
 engine	연산 백엔드. auto는 표준 입력에 CPU SIMD를 사용하며 파일은 크기에 따라 하드웨어를 선택합니다.
 batch_mb	GPU 배치 한도(MiB). 기본값은 Metal 256, wgpu 32
@@ -41,7 +41,7 @@ bad_size	음이 아닌 정수를 지정하세요. 이진 단위 K, M, G를 붙�
 bad_seed	10진수 또는 16진수로 부호 없는 64비트 시드를 지정하세요.
 bad_ratio	0 이상 1 이하의 유한한 확률을 지정하세요.
 bad_integer	허용 범위 내의 음이 아닌 정수를 지정하세요.
-stdin_gpu	GPU 엔진에는 매핑된 파일이 필요합니다. 표준 입력에는 auto 또는 simd를 사용하세요.
+stdin_gpu	GPU에는 메모리 매핑된 파일이 필요합니다. 스트림에는 auto 또는 simd를 사용하세요.
 invalid_page	시스템 페이지 크기가 유효하지 않습니다
 invalid_chunk	지정한 격자에 맞지 않는 청크 크기입니다
 size_overflow	지원되는 주소 공간을 초과합니다
@@ -57,7 +57,6 @@ allocation	메모리 할당 실패
 operation_failed	작업 실패
 query_error	쿼리 {column}열 오류: {detail}
 query_empty	빈 쿼리
-query_agg	count 또는 stats(.path)가 필요합니다
 query_trailing	끝에 예상치 못한 입력이 있습니다
 query_complex	쿼리 복잡도 한도를 초과했습니다
 query_op	비교 연산자가 필요합니다
@@ -83,7 +82,6 @@ route_simd	SIMD를 명시적으로 선택함
 route_metal	Metal을 명시적으로 선택함
 route_wgpu	wgpu/WGSL을 명시적으로 선택함
 route_small	입력이 GPU 임계값보다 작음
-route_m5	Apple M5 Pro는 실측한 4 GiB 범위까지 SIMD를 사용함
 route_large	GPU 임계값에 도달했고 적합한 하드웨어가 있음
 route_cpu	적합한 하드웨어 GPU가 없어 CPU SIMD 사용
 route_stdin	CPU 작업 스레드로 표준 입력 스트림 처리
@@ -129,3 +127,7 @@ field_threads	요청한 CPU 작업 스레드 수
 field_repeat	시간을 측정한 스캔 횟수
 field_batch	GPU 배치 한도(MiB)
 positive_integer	양의 정수를 입력하세요.
+limit	모든 입력에서 일치한 레코드가 총 N개가 되면 읽기를 멈추고 집계합니다.
+route_stream	CPU가 압축 해제된 스트림을 처리함
+route_multi	입력별로 백엔드를 선택함
+projection_duplicate	출력 필드 이름이 중복됩니다

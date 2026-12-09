@@ -13,13 +13,13 @@ help_command	Sýna hjálp fyrir skipun
 version	Sýna útgáfu
 lang	Tungumál hjálpar og greiningarskilaboða
 languages	Studd tungumál
-path	Inntaksskrá. Notaðu - eða slepptu slóðinni til að lesa staðalinntak.
+path	Inntaksslóðir í röð (.gz og .zst). Notaðu - eða slepptu slóðunum fyrir staðalinntak.
 query_expr	Fyrirspurn til að sía eða taka saman færslur
 output	Slóð NDJSON-skrárinnar sem á að búa til
 target_bytes	Stærð úttaks í bætum eða tvíundareiningum, t.d. 64K, 4MiB eða 1GiB
 seed	Upphafsgildi SplitMix64 í tugakerfi eða sextándakerfi
 dirty_ratio	Líkur á óvörðu LF-merki innan gæsalappa
-gpu_threshold	Minnsta skráarstærð í MiB til að prófa GPU. 0 prófar alltaf. Sjálfgefið 64 MiB. Apple M5 Pro notar SIMD upp að 4 GiB.
+gpu_threshold	Lágmarksstærð skrár fyrir GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Æskileg stærð efnislegra blokka í MiB
 engine	Reiknivél. auto notar CPU SIMD fyrir staðalinntak og velur búnað eftir skráarstærð.
 batch_mb	Hámarksstærð GPU-lotu í MiB (sjálfgefið 256 fyrir Metal, 32 fyrir wgpu)
@@ -41,7 +41,7 @@ bad_size	Gefðu upp heiltölu sem er ekki neikvæð, með tvíundareiningunni K,
 bad_seed	Gefðu upp formerkjalaust 64 bita upphafsgildi í tugakerfi eða sextándakerfi.
 bad_ratio	Gefðu upp endanlegar líkur á bilinu 0 til 1.
 bad_integer	Gefðu upp heiltölu innan leyfilegra marka sem er ekki neikvæð.
-stdin_gpu	GPU-vélar þurfa minniskortlagða skrá. Notaðu auto eða simd fyrir staðalinntak.
+stdin_gpu	GPU þarf minniskortlagða skrá. Notaðu auto eða simd fyrir strauma.
 invalid_page	Ógild síðustærð kerfis
 invalid_chunk	Ógild blokkastærð fyrir tilgreint net
 size_overflow	Stærð fer yfir stutt vistfangarými
@@ -57,7 +57,6 @@ allocation	Úthlutun minnis mistókst
 operation_failed	Aðgerð mistókst
 query_error	Villa í fyrirspurn í dálki {column}: {detail}
 query_empty	Tóm fyrirspurn
-query_agg	Búist var við count eða stats(.path)
 query_trailing	Óvænt inntak í lokin
 query_complex	Fyrirspurnin er of flókin
 query_op	Búist var við samanburðarvirkja
@@ -83,7 +82,6 @@ route_simd	SIMD valið sérstaklega
 route_metal	Metal valið sérstaklega
 route_wgpu	wgpu/WGSL valið sérstaklega
 route_small	Inntak undir GPU-þröskuldi
-route_m5	Apple M5 Pro notar SIMD upp að mældum mörkum við 4 GiB
 route_large	GPU-þröskuldi náð og hentugur búnaður til staðar
 route_cpu	Enginn hentugur GPU. CPU SIMD er notað
 route_stdin	Staðalinntak lesið sem straumur með örgjörvaþráðum
@@ -129,3 +127,7 @@ field_threads	Umbeðnir CPU-þræðir
 field_repeat	Tímasettar skannanir
 field_batch	Hámarksstærð GPU-lotu (MiB)
 positive_integer	Sláðu inn jákvæða heiltölu.
+limit	Stöðva eftir N samsvarandi færslur úr öllum inntökum fyrir samantekt.
+route_stream	Örgjörvinn vinnur úr afþjöppuðum straumi
+route_multi	Reiknivél valin fyrir hvert inntak
+projection_duplicate	Heiti úttaksreits er tvítekið

@@ -1,14 +1,39 @@
 [package]
 name = "prism-cli"
+default-run = "prism"
+autobins = false
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Scan, filter, project, and aggregate NDJSON logs from a terminal"
+repository.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "text-processing"]
+
+[[bin]]
+name = "prism"
+path = "src/main.rs"
+
+[[bin]]
+name = "prism-cli"
+path = "src/bin/prism-cli.rs"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/prism-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [lints]
 workspace = true
 
 [dependencies]
+glob = "0.3.4"
+flate2 = { version = "=1.1.5", default-features = false, features = ["rust_backend"] }
+zstd = { version = "=0.13.3", default-features = false }
 prism-core.workspace = true
 prism-hal-metal.workspace = true
 prism-hal-simd.workspace = true
@@ -17,9 +42,6 @@ prism-scalar.workspace = true
 clap.workspace = true
 prism-query.workspace = true
 rayon.workspace = true
-
-[target.'cfg(target_os = "macos")'.dependencies]
-libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -86,7 +86,16 @@ pub(super) fn argument(
 fn query_detail(locale: Locale, msg: &str) -> String {
     let key = match msg {
         "empty query" => "query_empty",
-        "expected count or stats(.path)" => "query_agg",
+        "duplicate projection field" => "projection_duplicate",
+        "expected count, stats(.path), project(.path, ...) or group_by(.path) | count" => {
+            return locale.format(
+                "query_expected",
+                &[(
+                    "token",
+                    "count / stats(.path) / project(.path, ...) / group_by(.path) | count",
+                )],
+            );
+        }
         "unexpected trailing input" => "query_trailing",
         "query complexity limit exceeded" => "query_complex",
         "expected comparison operator" => "query_op",
@@ -166,7 +175,8 @@ pub(crate) fn operational(error: &(dyn Error + 'static)) -> String {
         return locale.text("allocation").into();
     }
     match error.to_string().as_str() {
-        "GPU engines require a mapped file; use auto or simd for stdin" => {
+        "GPU engines require a mapped file; use auto or simd for stdin"
+        | "GPU engines require a mapped file; use auto or simd for streamed input" => {
             locale.text("stdin_gpu").into()
         }
         "GPU threshold exceeds u64" | "chunk size exceeds address space" => {

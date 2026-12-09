@@ -13,13 +13,13 @@ help_command	Näytä komennon ohje
 version	Näytä versio
 lang	Ohjeiden ja diagnostiikan kieli
 languages	Tuetut kielet
-path	Syötetiedosto. Anna - tai jätä polku pois lukeaksesi vakiosyötteen.
+path	Syötepolut järjestyksessä (.gz ja .zst). Lue vakiosyöte antamalla - tai jättämällä polut pois.
 query_expr	Kyselylauseke tietueiden suodatukseen tai koostamiseen
 output	Luotavan NDJSON-tiedoston polku
 target_bytes	Tulosteen koko tavuina tai binääriyksiköissä, kuten 64K, 4MiB tai 1GiB
 seed	SplitMix64-siemen kymmen- tai heksadesimaalilukuna
 dirty_ratio	Suojaamattoman LF-merkin todennäköisyys lainausmerkkien sisällä
-gpu_threshold	Tiedoston vähimmäiskoko (MiB) laitteisto-GPU:n kokeiluun. Arvo 0 kokeilee aina. Oletus on 64 MiB. Apple M5 Pro käyttää SIMD:tä 4 GiB:iin asti.
+gpu_threshold	Tiedoston vähimmäiskoko GPU:n käyttöön (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Fyysisen lohkon tavoitekoko (MiB)
 engine	Laskentatausta. auto käyttää vakiosyötteelle CPU SIMD:tä ja valitsee tiedoston laitteiston koon perusteella.
 batch_mb	GPU-erän enimmäiskoko (MiB). Oletus Metalille 256 ja wgpu:lle 32
@@ -41,7 +41,7 @@ bad_size	Anna ei-negatiivinen kokonaisluku ja tarvittaessa binääriyksikkö K, 
 bad_seed	Anna etumerkitön 64-bittinen siemen kymmen- tai heksadesimaalilukuna.
 bad_ratio	Anna äärellinen todennäköisyys välillä 0–1.
 bad_integer	Anna ei-negatiivinen kokonaisluku sallitulta väliltä.
-stdin_gpu	GPU tarvitsee muistikartoitetun tiedoston. Käytä vakiosyötteelle arvoa auto tai simd.
+stdin_gpu	GPU tarvitsee muistikartoitetun tiedoston. Käytä virroille arvoa auto tai simd.
 invalid_page	Virheellinen järjestelmän sivukoko
 invalid_chunk	Virheellinen lohkokoko pyydetylle ruudukolle
 size_overflow	Koko ylittää tuetun osoiteavaruuden
@@ -57,7 +57,6 @@ allocation	Muistin varaus epäonnistui
 operation_failed	Toiminto epäonnistui
 query_error	Kyselyvirhe sarakkeessa {column}: {detail}
 query_empty	Tyhjä kysely
-query_agg	Odotettiin count tai stats(.path)
 query_trailing	Odottamatonta syötettä lopussa
 query_complex	Kysely on liian monimutkainen
 query_op	Odotettiin vertailuoperaattoria
@@ -83,7 +82,6 @@ route_simd	SIMD valittiin erikseen
 route_metal	Metal valittiin erikseen
 route_wgpu	wgpu/WGSL valittiin erikseen
 route_small	Syöte alittaa GPU-kynnyksen
-route_m5	Apple M5 Pro käyttää SIMD:tä mitattuun 4 GiB:n rajaan asti
 route_large	GPU-kynnys saavutettu ja sopiva laitteisto löytyi
 route_cpu	Sopivaa GPU:ta ei löytynyt. Käytetään CPU SIMD:tä
 route_stdin	CPU-työsäikeet käsittelevät vakiosyötettä virtana
@@ -129,3 +127,7 @@ field_threads	Pyydetyt CPU-säikeet
 field_repeat	Mitatut skannaukset
 field_batch	GPU-erän enimmäiskoko (MiB)
 positive_integer	Anna positiivinen kokonaisluku.
+limit	Pysähdy N osuman jälkeen kaikkien syötteiden yhteismäärän perusteella ennen koostamista.
+route_stream	CPU käsittelee puretun virran
+route_multi	Tausta valitaan syötteen mukaan
+projection_duplicate	Tulostekentän nimi esiintyy kahdesti

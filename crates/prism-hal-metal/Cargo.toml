@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Zero-copy Metal kernels for NDJSON scanning on Apple Silicon"
+repository.workspace = true
+keywords.workspace = true
+categories = ["text-processing", "parsing"]
 
 [lints]
 workspace = true

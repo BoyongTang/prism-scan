@@ -13,13 +13,13 @@ help_command	Mussar l’agid per in cumond
 version	Mussar la versiun
 lang	Lingua da l’agid e da la diagnostica
 languages	Linguas sustegnidas
-path	Datoteca d’entrada. Per leger da stdin, inditgai - u laschai davent il percurs.
+path	Vias d’entrada en urden (.gz e .zst). Per l’entrada da standard duvrar - u laschar davent las vias.
 query_expr	Expressiun da dumonda per filtrar u aggregar registraziuns
 output	Destinaziun da la datoteca NDJSON generada
 target_bytes	Grondezza da la sortida en bytes u unitads binaras, p.ex. 64K, 4MiB u 1GiB
 seed	Valur iniziala da SplitMix64 en furma decimala u hexadecimala
 dirty_ratio	Probabilitad d’in LF nunmascrà en ina chadaina tranter virgulettas
-gpu_threshold	Grondezza minimala da la datoteca en MiB per empruvar ina GPU fisica (0 emprova adina). Valur predefinida 64 MiB. Apple M5 Pro dovra SIMD fin a 4 GiB.
+gpu_threshold	Grondezza minimala da la datoteca per la GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Grondezza previsa dal bloc fisic en MiB
 engine	Motor da calcul. auto dovra CPU SIMD per stdin e tscherna la hardware tenor la grondezza da la datoteca.
 batch_mb	Limita dal pachet GPU en MiB (valurs predefinidas Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Duvrai in dumber entir betg negativ, eventualmain cun il suffix binar K
 bad_seed	Duvrai ina valur iniziala da 64 bits senza segn en furma decimala u hexadecimala.
 bad_ratio	Inditgai ina probabilitad finita tranter 0 ed 1.
 bad_integer	Duvrai in dumber entir betg negativ en l’interval admess.
-stdin_gpu	Ils motors GPU dovran ina datoteca mappada. Per stdin duvrai auto u simd.
+stdin_gpu	La GPU dovra ina datoteca mappada en la memoria. Per fluss duvrar auto u simd.
 invalid_page	Grondezza da pagina dal sistem nunvalaivla
 invalid_chunk	Grondezza dal bloc nunvalaivla per la griglia giavischada
 size_overflow	La grondezza surpassa il spazi d’adressas sustegnì
@@ -57,7 +57,6 @@ allocation	L’attribuziun da memoria n’è betg reussida
 operation_failed	L’operaziun n’è betg reussida
 query_error	Errur da dumonda en la colonna {column}: {detail}
 query_empty	Dumonda vida
-query_agg	Spetgà count u stats(.path)
 query_trailing	Entrada nunspetgada a la fin
 query_complex	Surpassà la limita da cumplexitad da la dumonda
 query_op	Spetgà in operatur da cumparegliaziun
@@ -83,7 +82,6 @@ route_simd	SIMD tschernì explicitamain
 route_metal	Metal tschernì explicitamain
 route_wgpu	wgpu/WGSL tschernì explicitamain
 route_small	Entrada sut la sava GPU
-route_m5	Apple M5 Pro dovra SIMD en l’interval mesirà fin a 4 GiB
 route_large	Sava GPU cuntanschida cun hardware adattada
 route_cpu	Nagina GPU fisica adattada, CPU SIMD vegn duvrà
 route_stdin	Elavuraziun dal fluss stdin cun fils da la CPU
@@ -129,3 +127,7 @@ field_threads	Fils da CPU dumandads
 field_repeat	Scans cronometrads
 field_batch	Limita dal lot GPU (MiB)
 positive_integer	Endateschai in dumber entir positiv.
+limit	Sa fermar suenter N concordanzas en total en tut las entradas avant l’agregaziun.
+route_stream	La CPU elavura il fluss decumprimì
+route_multi	Motor tschernì per mintga entrada
+projection_duplicate	Num dal champ da sortida dublegà

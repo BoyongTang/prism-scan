@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Page-aligned mapped input, chunk planning, and ordered scan reduction for prism-scan"
+repository.workspace = true
+keywords.workspace = true
+categories = ["text-processing", "parsing"]
 
 [lints]
 workspace = true

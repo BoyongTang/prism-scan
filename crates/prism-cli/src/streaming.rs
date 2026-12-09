@@ -4,12 +4,15 @@ use prism_query::executor::{escape_inputs, stream_windows};
 use prism_scalar::OracleState;
 use rayon::prelude::*;
 
-pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
+pub(super) fn scan(
+    args: &ScanArgs,
+    reader: impl io::Read + Send,
+    source: &'static str,
+    label: Option<&Path>,
+    path: &Path,
+) -> Result<u8, Box<dyn Error>> {
     if args.chunk_mb == 0 {
         return Err(PrismError::InvalidChunkSize.into());
-    }
-    if matches!(args.engine, Engine::Metal | Engine::Vulkan) {
-        return Err("GPU engines require a mapped file; use auto or simd for stdin".into());
     }
     let start = Instant::now();
     let pool = worker_pool(args.threads)?;
@@ -28,8 +31,8 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
     );
     let batch_mb = batch_bytes(args.batch_mb, false)? / MIB;
     let mut panel = Panel {
-        source: "stdin",
-        reason: "stdin stream with CPU workers",
+        source,
+        reason: input::stream_reason(source),
         geometry: "stream",
         repeats: args.repeat.get(),
         backend: kernel.name(),
@@ -41,7 +44,7 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
     let mut carry = false;
     let mut chunks = 0;
     let mut size = 0;
-    stream_windows(io::stdin(), |data| {
+    stream_windows(reader, |data| {
         const JOB: usize = 256 * 1024;
         let setup = args.stats.then(Instant::now);
         let incoming = escape_inputs(data, JOB, carry);
@@ -78,7 +81,8 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         chunks += incoming.len();
         size += data.len();
         Ok(())
-    })?;
+    })
+    .map_err(|e| i18n::FileError::new(path, e))?;
     let total = start.elapsed().saturating_sub(oracle_time);
     let runs: Vec<_> = passes
         .into_iter()
@@ -89,13 +93,14 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         for (_, s) in &runs {
             let status = verify(kernel.name(), s, &expected, &mut io::stderr().lock())?;
             if status != 0 {
-                return Ok(ExitCode::from(status));
+                return Ok(status);
             }
         }
     }
     let output_start = Instant::now();
     let mut stdout = io::stdout().lock();
     Report {
+        path: label,
         page_size: panel.page_size,
         file_bytes: size,
         physical_chunks: 0,
@@ -103,7 +108,7 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         oracle: args.verify_oracle.then_some(oracle_time),
         engine: args.engine,
         backend: kernel.name(),
-        selection_reason: "stdin stream with CPU workers",
+        selection_reason: panel.reason,
         batch_mb,
         threads: args.threads,
         workers: pool.current_num_threads(),
@@ -118,5 +123,5 @@ pub(super) fn scan(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         panel.records = runs[0].1.records;
         panel.print()?;
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(0)
 }

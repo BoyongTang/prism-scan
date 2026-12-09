@@ -53,7 +53,12 @@ impl MmapFile {
     /// modified or truncated (including by other processes) until the mapping
     /// is dropped. Producers can publish replacements by renaming a new file.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PrismError> {
-        let file = File::open(path)?;
+        Self::from_file(&File::open(path)?)
+    }
+
+    /// Map the whole file from offset zero, regardless of its current read position.
+    /// The backing file must remain stable for the same lifetime as in [Self::open].
+    pub fn from_file(file: &File) -> Result<Self, PrismError> {
         let len = file.metadata()?.len();
         let page_size = detect_page_size()?;
         let mapping = if len == 0 {
@@ -64,7 +69,7 @@ impl MmapFile {
             // SAFETY: The open contract requires stable backing bytes and length
             // throughout all borrows. We map exactly the nonempty metadata range
             // at offset zero, read-only and private, with no writable Rust alias.
-            let map = unsafe { MmapOptions::new().len(len).map_copy_read_only(&file)? };
+            let map = unsafe { MmapOptions::new().len(len).map_copy_read_only(file)? };
             assert_eq!(map.as_ptr() as usize % page_size, 0);
             Some(map)
         };

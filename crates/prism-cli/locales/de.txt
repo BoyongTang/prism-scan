@@ -13,13 +13,13 @@ help_command	Hilfe zu einem Befehl anzeigen
 version	Version anzeigen
 lang	Sprache für Hilfe und Diagnosemeldungen
 languages	Unterstützte Sprachen
-path	Eingabedatei. Für die Standardeingabe den Pfad weglassen oder - angeben.
+path	Eingabepfade der Reihe nach (.gz und .zst). Für die Standardeingabe - verwenden oder die Pfade weglassen.
 query_expr	Abfrageausdruck zum Filtern oder Aggregieren von Datensätzen
 output	Zielpfad der erzeugten NDJSON-Datei
 target_bytes	Ausgabegröße in Byte oder Binäreinheiten wie 64K, 4MiB oder 1GiB
 seed	Startwert für SplitMix64 in Dezimal- oder Hexadezimalschreibweise
 dirty_ratio	Wahrscheinlichkeit eines unmaskierten Zeilenumbruchs (LF) innerhalb einer Zeichenkette
-gpu_threshold	Mindestdateigröße in MiB für den Versuch mit einer Hardware-GPU (0 für jede Dateigröße). Standardwert 64 MiB. Auf dem Apple M5 Pro wird bis einschließlich 4 GiB SIMD verwendet.
+gpu_threshold	Mindestdateigröße für den GPU-Einsatz (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Angestrebte Größe physischer Blöcke in MiB
 engine	Rechenbackend. auto verwendet für die Standardeingabe CPU-SIMD und wählt bei Dateien nach Größe.
 batch_mb	Maximale GPU-Stapelgröße in MiB (Standardwert für Metal 256, für wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Eine nichtnegative Ganzzahl angeben, optional mit K, M oder G als binä
 bad_seed	Einen vorzeichenlosen 64-Bit-Startwert in Dezimal- oder Hexadezimalschreibweise angeben.
 bad_ratio	Eine endliche Wahrscheinlichkeit zwischen 0 und 1 angeben.
 bad_integer	Eine nichtnegative Ganzzahl im zulässigen Bereich angeben.
-stdin_gpu	GPU-Backends benötigen eine speicherabgebildete Datei. Für die Standardeingabe auto oder simd verwenden.
+stdin_gpu	GPU-Engines benötigen eine speicherabgebildete Datei. Für Datenströme auto oder simd verwenden.
 invalid_page	Ungültige Systemseitengröße
 invalid_chunk	Ungültige Blockgröße für das angeforderte Raster
 size_overflow	Die Größe übersteigt den unterstützten Adressraum
@@ -57,7 +57,6 @@ allocation	Speicher konnte nicht reserviert werden
 operation_failed	Vorgang fehlgeschlagen
 query_error	Abfragefehler in Spalte {column}: {detail}
 query_empty	Leere Abfrage
-query_agg	count oder stats(.path) erwartet
 query_trailing	Unerwartete Eingabe am Ende
 query_complex	Abfrage überschreitet die zulässige Komplexität
 query_op	Vergleichsoperator erwartet
@@ -83,7 +82,6 @@ route_simd	SIMD ausdrücklich angefordert
 route_metal	Metal ausdrücklich angefordert
 route_wgpu	wgpu/WGSL ausdrücklich angefordert
 route_small	Eingabe liegt unter dem GPU-Schwellenwert
-route_m5	Auf dem Apple M5 Pro wird im vermessenen Bereich bis 4 GiB SIMD verwendet
 route_large	GPU-Schwellenwert erreicht und geeignete Hardware verfügbar
 route_cpu	Keine geeignete Hardware-GPU verfügbar. CPU-SIMD wird verwendet.
 route_stdin	Standardeingabe wird mit CPU-Arbeitsthreads verarbeitet
@@ -129,3 +127,7 @@ field_threads	Angeforderte CPU-Threads
 field_repeat	Gemessene Scanläufe
 field_batch	GPU-Stapelgrenze (MiB)
 positive_integer	Geben Sie eine positive ganze Zahl an.
+limit	Nach insgesamt N Treffern aus allen Eingaben stoppen, vor der Aggregation.
+route_stream	CPU verarbeitet den dekomprimierten Datenstrom
+route_multi	Backend je Eingabe gewählt
+projection_duplicate	Doppelter Ausgabefeldname

@@ -1,112 +1,86 @@
 # prism-scan
 
-[**Languages · 41 个语言版本**](docs/i18n/README.md) · [English](docs/i18n/en.md) · [简体中文](docs/i18n/zh-Hans.md) · [繁體中文](docs/i18n/zh-Hant.md) · [हिन्दी](docs/i18n/hi.md) · [Español](docs/i18n/es.md) · [العربية](docs/i18n/ar.md) · [Français](docs/i18n/fr.md)
+**[简体中文](README.zh-CN.md) · [All 41 languages](docs/i18n/README.md)**
 
-prism-scan 在 NDJSON 日志中定界记录、筛选原始行并计算数值聚合。扫描器通过字节掩码识别引号和反斜杠，字符串中的裸换行可以跨越 CPU 块、GPU 分片和 stdin 读取窗口。查询结果保留输入顺序。
+Scan NDJSON logs, return the original matching records in file order, or aggregate selected fields. `prism` reads rotated files, gzip and Zstandard streams, and standard input. Its scanner tracks quotes and escapes across chunk boundaries, including raw newlines inside quoted strings.
 
-## 安装
+## Install
 
-Release 工作流为 Apple Silicon macOS 和 x86_64 Linux 打包单个可执行文件，并生成 SHA256SUMS。源码安装需要 Rust 1.80 或更新版本及目标平台的 Rust 链接工具链。Linux 和 Windows 的 WGSL 路径需要系统 Vulkan 驱动，Apple Silicon 可以使用原生 Metal。WGSL 源码嵌入二进制，创建设备管线时由 Rust 的 wgpu/Naga 处理，无需安装 glslc。
+From a source checkout, use Rust 1.80 or newer and a native C toolchain for the bundled Zstandard decoder.
 
-~~~sh
+```sh
 cargo install --locked --path crates/prism-cli
-prism-cli --lang zh-Hans --help
-~~~
+prism --help
+```
 
-## 扫描与查询
+The changes in this branch are intended for v0.2.0. The source installs both `prism` and the compatible `prism-cli` command. The published v0.1.0 archives use `prism-cli`. [Downloads and SHA-256 checksums](https://github.com/BoyongTang/prism-scan/releases)
 
-帮助、诊断与人类可读的扫描报告支持全局选项 `--lang`。例如，`prism-cli --lang fr query --help` 显示法语帮助。自动选取时依次读取 `PRISM_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`。命令名、查询语法、JSON 字段及查询输出在各语言下通用。[语言代码与本地化指南](docs/i18n/README.md) · [多语言版本说明](docs/i18n/release-v0.1.0.md)
+## Prism, jq and ripgrep on 1 GiB of logs
 
-~~~sh
-# 生成精确大小的脏日志，核对标量 oracle，并查看重复扫描的分布
-prism-cli datagen --output /tmp/prism-dirty.ndjson --target-bytes 64MiB \
-  --seed 0x505249534D5F5031 --dirty-ratio 0.15
-prism-cli scan /tmp/prism-dirty.ndjson --engine auto --repeat 5 --verify-oracle --json --stats
+These **v0.1.0** medians include process startup, scanning, evaluation and writing output. Measurements used an Apple M5 Pro with 48 GiB unified memory and 16 KiB pages, three runs per tool, and 11,335,727 valid NDJSON records.
 
-# 生成包含 status、service、latency_ms 的有效 NDJSON，输出路径需为新文件
-python3 scripts/generate_query_bench.py /tmp/prism-events.ndjson --bytes 67108864
-prism-cli query '.status >= 500 and .service == "auth"' /tmp/prism-events.ndjson --stats | head -n 5
-prism-cli query '.status >= 500 | stats(.latency_ms)' /tmp/prism-events.ndjson
-prism-cli query 'exists(.service) | count' - < /tmp/prism-events.ndjson
+| Workload | Prism auto | jq | ripgrep |
+| --- | ---: | ---: | ---: |
+| Write auth-service records with status ≥ 500 | **285.021 ms** | 13,376.513 ms | 204.173 ms for the status regex alone |
+| Aggregate latency for all records with status ≥ 500 | **266.453 ms** | 21,772.647 ms | — |
 
-# 在有可用适配器的机器上显式验证 WGSL
-prism-cli scan /tmp/prism-events.ndjson --engine vulkan --batch-mb 32 --verify-oracle --stats
-~~~
+Prism and jq wrote the same 426,259 records in the same order in the first test, and computed the same statistics for 1,700,751 records in the second. Their median time ratios were **46.93×** and **81.71×**. The regex matched 1,700,751 rows across all services. The separately measured **138.55 GB/s** figure covers the P2 NEON scan kernel. [Commands, hashes and raw measurements](docs/bench-v0.1.0.md) · [P2 scan methodology](docs/bench-p2.md)
 
-`scan` 统计有效引号、结构符、记录和文件结束时的词法状态。普通文件在映射期间须保持内容和长度稳定。`--threads 1` 强制 CPU 顺序执行，`--threads 0` 使用可用核。对管道输入，auto 使用双缓冲流式 SIMD。
+In a separate five-pair comparison on the same 1 GiB fixture, the current source reduced the ordered auth filter from **264.220 to 143.220 ms** (1.84×) and the combined auth filter and latency aggregation from **259.657 to 136.884 ms** (1.90×). [Before-and-after measurements](docs/bench-query-metal.md)
 
-`query` 支持嵌套对象路径、数值和字符串比较、`~=` 子串、`exists`、`raw ~=`、`and/or/not`、`count` 与 `stats(.path)`。数值聚合返回匹配行数、有效数值个数、和、最小值、最大值与均值。字符串按解码后的内容比较，raw 按原始字节匹配。无效 JSON 可由 raw 匹配，其字段比较结果为未知。[查询语义与测试](docs/bench-p4.md)
+## Search rotated logs
 
-`--stats` 写入 stderr。stdout 可直接交给下游工具。面板报告输入字节数、页大小、块与余数、实际后端、路由原因、分阶段时间以及处理速率。文件和流均可使用，stdin 的映射时间显示 N/A。面板速率按内核加求值归约时间计算，竞品报告另用完整进程墙钟计时。
+```sh
+# Process each argument in order. A quoted pattern expands in sorted order.
+prism query '.status >= 500 and .service == "auth"' 'logs/*.ndjson*' --limit 5
 
-## 数据怎样经过硬件
+# Return a JSON object with the service and the first error code.
+prism query 'exists(.errors[0].code) | select(.service, .errors[0].code)' events.ndjson
 
-~~~mermaid
-flowchart TD
-    A["普通文件 mmap 或 stdin"] --> B{"选择后端"}
-    B --> S["1 · 标量 / 连续 oracle"]
-    B --> V["2 · CPU SIMD / Rayon"]
-    B --> M["3 · 统一内存 Metal"]
-    B --> W["4 · WGSL / Vulkan"]
-    S --> D["按输入顺序拼接词法状态"]
-    V --> D
-    M --> D
-    W --> D
-    D --> R["scan · 结构与记录统计"]
-    D --> Q["query · 候选行精确求值"]
-    Q --> O["原始行 / count / stats"]
-~~~
+# Aggregate across files or use - for stdin.
+prism query '.status >= 500 | group_by(.service) | count' yesterday.gz today.zst
+prism query '.status >= 500 | stats(.latency_ms)' - --stats < today.ndjson
 
-| 后端 | 执行方式 |
+# Generate a fixture and compare the scanner against an independent scalar implementation.
+prism datagen --output sample.ndjson --target-bytes 64MiB --dirty-ratio 0.15
+prism scan sample.ndjson --verify-oracle --repeat 5 --json
+```
+
+* `--limit N` stops after N matching input records across all sources. In an aggregate it limits the population before counting or computing statistics. With `--limit 0`, the query returns the empty result for its output mode immediately after setup. Input paths and globs can be missing, and stdin can remain open.
+* `select(.a, .b)` (also `project`) emits one object per match. Names come from the last path component. Missing fields produce `null`; duplicate output names are rejected. Array indices are zero-based.
+* `group_by(.field) | count` emits one JSON object with `key` and `count` per group in deterministic order. Scalar keys retain their JSON type. Missing, null and container keys share the null group. Grouping requires memory proportional to the number and size of distinct keys.
+* `stats(.field)` reports the number of matches, numeric count, sum, min, max and mean. The sum uses Neumaier compensation when adding records and combining parallel results.
+* Plain-file scans use a read-only mapping. Keep the file’s contents and length stable while mapped. Streams use CPU workers. Limited queries on regular gzip or Zstandard files overlap decoding with evaluation; pipes use short reads so a match can return while the writer is still open. GPU devices and pipelines are shared across eligible files in one command. Multiple-file `scan --json` emits a report per input. Query output can be piped directly; `--stats` writes diagnostics to stderr. `--lang` selects the help and diagnostic language.
+
+Rust callers constructing an AST directly use `Segment::Key` and `Segment::Index` for each `FieldPath` component. Callers that parse query text can keep using `prism_query::parse`.
+
+## How the engines fit together
+
+| Stage | Implementation |
 | --- | --- |
-| Scalar | 连续标量 oracle 提供独立参照。分块标量引擎与其他后端共享有序归约契约。 |
-| CPU SIMD | 每 64 字节分类一次。NEON 或 AVX2 按运行时特性激活，缺少扩展时使用可移植路径。Rayon 线程独立扫描物理块，主线程按块序归约。 |
-| 原生 Metal | 将页对齐的只读 mmap 直接挂载到统一内存设备。每个 16 KiB 分片先计算线程内掩码，再在工作组中传播转义和引号奇偶状态。 |
-| WGSL | Linux / Windows 选择 Vulkan。一个工作组用 128 个调用处理 16 KiB 分片，每个调用处理两个 64 字节块。每块用一对 u32 掩码表示 64 个字节的位置，在线程内和工作组内分两级传播奇偶。两个预分配上传槽将 CPU 填充与 GPU 计算重叠。macOS 可用同一份着色器走 wgpu Metal 适配器。 |
+| Map or stream | Page-aligned file chunks and ordered reduction; buffered decoding for gzip, Zstandard and stdin. |
+| Classify bytes | Scalar reference or 64-byte NEON / AVX2 masks. Native Metal reads unified memory without copying the input. WGSL uses two 32-bit words and two staging buffers for Vulkan devices. |
+| Filter and evaluate | Tile anchors discard impossible regions. A mandatory raw-byte literal can reject any row. Decoded string literals account for JSON escape spellings. A shared traversal validates candidate documents and locates nested fields used by predicates and aggregates. |
+| Emit | Bounded windows preserve row order. Query syntax includes `and`, `or`, `not`, `exists`, `~=` and raw-byte matching; diagnostic output has its own channel. |
 
-文件输入的默认 GPU 探测阈值为 64 MiB。Apple M5 Pro 沿用正式 P3 的实测校准，在 4 GiB 以内优先多核 SIMD，更大的文件先尝试原生 Metal。可用 `--gpu-threshold-mb` 覆盖。Linux 和 Windows 的 auto 只选择硬件 Vulkan 适配器，只有 CPU 软件驱动时回退 SIMD。显式 `--engine vulkan` 允许 Lavapipe，在 macOS 上通过 wgpu 的 Metal 后端运行相同 WGSL。[路由校准数据](docs/bench-p3.md)
+For regular files, `auto` starts trying hardware GPUs at 64 MiB. On Apple Silicon with at least four available and requested CPU workers (including the default automatic pool), it prefers SIMD through 4 GiB. This heuristic uses the range measured on the M5 Pro. Other models can override it with `--gpu-threshold-mb`; zero always tries a hardware GPU. On Linux and Windows, `auto` falls back to SIMD when only a software Vulkan adapter is available. An explicit `--engine vulkan` also supports Mesa Lavapipe and the wgpu Metal adapter on macOS. [Routing measurements](docs/bench-p3.md)
 
-查询粗筛以 16 KiB 分片为单位。`or` 只保留两个分支共有的锚点，`not` 放弃正向锚点。含反斜杠的分片和跨分片的记录进入精确求值，避免因转义拼写或锚点截断漏掉结果。执行器按窗口有序写出，聚合时只保存局部统计量。[P4 全命中内存测量](docs/bench-p4.md)
+## Performance history and reproduction
 
-## 1 GiB 性能演进
+| Phase | 1 GiB workload on the Apple M5 Pro | Median ms | GB/s | GiB/s |
+| --- | --- | ---: | ---: | ---: |
+| [P1](docs/bench-p1.md) | Single-thread scalar scan, kernel | 834.744 | 1.2863 | 1.1980 |
+| [P2](docs/bench-p2.md) | 18-thread NEON scan, kernel | 7.750 | 138.5526 | 129.0371 |
+| [P3](docs/bench-p3.md) | Zero-copy Metal scan, kernel | 17.326 | 61.9733 | 57.7171 |
+| [P4](docs/bench-p4.md) | Rare-event query with ordered output, whole process | 145.959 | 7.3565 | 6.8512 |
+| [v0.1.0](docs/bench-v0.1.0.md) | WGSL scan via wgpu-Metal, kernel | 30.701 | 34.9743 | 32.5724 |
+| [v0.1.0](docs/bench-v0.1.0.md) | Structured auth filter with ordered output, whole process | 285.021 | 3.7672 | 3.5085 |
 
-实测机器为 Apple M5 Pro，18 核 CPU、20 核 GPU、48 GiB 统一内存，macOS 27.3，页大小 16,384 字节。脏日志使用 SplitMix64 种子 `0x505249534D5F5031` 和脏数据比例 0.15。标准业务日志使用同一种子生成 11,335,727 条有效记录。下面给出各阶段原始报告中的中位数；前三阶段的扫描核心耗时不含进程启动，查询与外部工具的墙钟耗时包含启动、解析和写出。
-
-| 阶段 | 1 GiB 工作负载 | 计时范围 | 中位 ms | GB/s | GiB/s |
-| --- | --- | --- | ---: | ---: | ---: |
-| [P1](docs/bench-p1.md) | 单线程标量扫描脏日志 | 扫描核心 | 834.744 | 1.2863 | 1.1980 |
-| [P2](docs/bench-p2.md) | 18 线程 NEON 扫描脏日志 | 扫描核心 | 7.750 | 138.5526 | 129.0371 |
-| [P3](docs/bench-p3.md) | 原生 Metal 零拷贝扫描脏日志 | 扫描核心 | 17.326 | 61.9733 | 57.7171 |
-| P3 | 同轮多核 NEON 扫描脏日志 | 扫描核心 | 9.204 | 116.6651 | 108.6528 |
-| [P4](docs/bench-p4.md) | auto 输出稀有事件，0.197% 命中 | 全进程 | 145.959 | 7.3565 | 6.8512 |
-| P4 | auto 复合条件计数 | 全进程 | 246.987 | 4.3474 | 4.0488 |
-| P4 | auto 错误日志延迟聚合 | 全进程 | 249.342 | 4.3063 | 4.0106 |
-| [v0.1.0](docs/bench-v0.1.0.md) | WGSL 脏日志，wgpu-Metal | 扫描核心 | 30.701 | 34.9743 | 32.5724 |
-| v0.1.0 | auto 扫描脏日志 | 全进程 | 34.895 | 30.7710 | 28.6577 |
-| v0.1.0 | WGSL 扫描脏日志 | 全进程 | 88.371 | 12.1505 | 11.3160 |
-| v0.1.0 | auto 输出 auth 错误日志 | 全进程 | 285.021 | 3.7672 | 3.5085 |
-| v0.1.0 | jq 输出相同结构化结果 | 全进程 | 13376.513 | 0.0803 | 0.0748 |
-| v0.1.0 | rg 状态码正则输出 | 全进程 | 204.173 | 5.2590 | 4.8978 |
-| v0.1.0 | auto 聚合错误日志延迟 | 全进程 | 266.453 | 4.0298 | 3.7530 |
-| v0.1.0 | jq 流式聚合相同数值 | 全进程 | 21772.647 | 0.0493 | 0.0459 |
-| v0.1.0 | wc -l 统计标准日志物理换行 | 全进程 | 627.184 | 1.7120 | 1.5944 |
-
-W1 区分物理换行和字符串感知的记录边界。W2 将状态码 ≥500 且服务为 auth 的原始记录按序写出。rg 的正则仅筛状态码，覆盖更多行。W3 对状态码 ≥500 的记录计算延迟统计。每个后端的每轮输出都与独立参考值核验。[所有后端和竞品逐轮读数](docs/bench-v0.1.0.md)
-
-## 复现与交付
-
-~~~sh
+```sh
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --release
 ./scripts/bench_competitors.sh --runs 3 --wgpu
-./scripts/pack_review.sh
-~~~
+```
 
-竞品脚本生成标准和脏日志各 1 GiB，在独立进程中测量可用后端及 wc、jq、rg，并在退出时清理临时文件。缺失工具或适配器显示 N/A。`--wgpu` 要求有可用适配器，省略该参数可在纯 CPU 主机运行。P1–P4 的命令和不同规模的实测结果见各自报告。
-
-CI 在 Apple Silicon 和 Linux x86_64 上执行格式、Clippy 和 release 门禁。Linux 作业安装并指定 Mesa Lavapipe。macOS 作业要求原生 Metal 和 wgpu 均实际取得设备。GitHub 于 2026-11-02 退役了 `macos-14` 托管镜像，默认 runner 使用 `macos-15` ARM64。仓库变量 `PRISM_MACOS_RUNNER` 可指定已注册且带 GPU 的 Apple Silicon runner 标签，包括自托管 macOS 14。工作流在运行时核对 CPU 架构和系统页大小。[CI 配置](.github/workflows/ci.yml) · [GitHub 镜像退役公告](https://github.com/actions/runner-images/issues/13518)
-
-多语言版本在本机 macOS ARM64 上通过 77 项 release 测试，其中 4 项 CLI 集成测试覆盖语言目录、语言选择、帮助、错误与输出兼容性。此前在 Linux x86_64 的 Rust 1.80.1 上通过 65 项 release 测试。macOS 的 1,024 组扫描 proptest 同时比较连续 oracle、分块标量、SIMD、原生 Metal 和 WGSL。另有 10,000 组查询逐条对照 serde_json 的输出与聚合，serde_json 仅用于测试。Linux 的强制 WGSL 对拍使用 Mesa Lavapipe。Windows GNU x86_64 已完成全目标编译检查及 release 可执行文件交叉链接，Windows 原生设备运行留待实机验证。
-
-推送 `v*` 标签后，Release 工作流先运行 CI，再为 `aarch64-apple-darwin` 和 `x86_64-unknown-linux-gnu` 构建归档、生成并验证 SHA256SUMS，最后上传 GitHub Release。[Release 配置](.github/workflows/release.yml) · [MIT 许可证](LICENSE)
+The competitor suite verifies individual results, records independent wall times, and removes its two temporary 1 GiB datasets. CI builds and exercises both commands on Apple Silicon macOS, x86-64 and ARM64 Linux, and x86-64 Windows. Tagged builds publish the tested archives and their checksums. [CI](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml) · [MIT license](LICENSE)

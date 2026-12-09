@@ -13,13 +13,13 @@ help_command	Paparkan bantuan untuk sesuatu arahan
 version	Paparkan versi
 lang	Bahasa untuk bantuan dan mesej diagnostik
 languages	Bahasa yang disokong
-path	Fail input. Abaikan laluan atau gunakan - untuk membaca input piawai.
+path	Laluan input mengikut urutan (.gz dan .zst). Gunakan - atau tinggalkan laluan untuk input standard.
 query_expr	Ungkapan pertanyaan untuk menapis rekod atau menghitung agregat
 output	Laluan destinasi fail NDJSON yang akan dijana
 target_bytes	Saiz output dalam bait atau unit perduaan seperti 64K, 4MiB atau 1GiB
 seed	Nilai benih SplitMix64 dalam perpuluhan atau perenambelasan
 dirty_ratio	Kebarangkalian aksara baris baharu LF muncul tanpa jujukan lepas dalam rentetan bertanda petik
-gpu_threshold	Saiz fail minimum dalam MiB untuk mencuba GPU fizikal (0 untuk semua saiz). Nilai lalai ialah 64 MiB. Apple M5 Pro menggunakan SIMD sehingga 4 GiB.
+gpu_threshold	Saiz fail minimum untuk GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Saiz sasaran blok fizikal dalam MiB
 engine	Enjin pengiraan. Mod auto menggunakan SIMD pada CPU untuk stdin dan memilih perkakasan mengikut saiz fail.
 batch_mb	Had saiz kelompok GPU dalam MiB (lalai Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Gunakan integer bukan negatif, dengan akhiran saiz perduaan K, M atau G
 bad_seed	Gunakan benih 64 bit tanpa tanda dalam perpuluhan atau perenambelasan.
 bad_ratio	Gunakan kebarangkalian terhingga antara 0 dengan 1.
 bad_integer	Gunakan integer bukan negatif dalam julat yang dibenarkan.
-stdin_gpu	Enjin GPU memerlukan fail yang dipetakan ke memori. Gunakan auto atau simd untuk stdin.
+stdin_gpu	GPU memerlukan fail yang dipetakan ke memori. Gunakan auto atau simd untuk aliran.
 invalid_page	Saiz halaman sistem tidak sah
 invalid_chunk	Saiz blok tidak sah untuk grid yang diminta
 size_overflow	Saiz melebihi ruang alamat yang disokong
@@ -57,7 +57,6 @@ allocation	Peruntukan memori gagal
 operation_failed	Operasi gagal
 query_error	Ralat pertanyaan pada lajur {column}: {detail}
 query_empty	Pertanyaan kosong
-query_agg	count atau stats(.path) diperlukan
 query_trailing	Input yang tidak dijangka di hujung pertanyaan
 query_complex	Kerumitan pertanyaan melebihi had
 query_op	Pengendali perbandingan diperlukan
@@ -83,7 +82,6 @@ route_simd	SIMD diminta secara khusus
 route_metal	Metal diminta secara khusus
 route_wgpu	wgpu/WGSL diminta secara khusus
 route_small	Saiz input di bawah ambang GPU
-route_m5	Apple M5 Pro menggunakan SIMD dalam julat yang diukur sehingga 4 GiB
 route_large	Ambang GPU dicapai dan perkakasan yang sesuai tersedia
 route_cpu	Tiada GPU fizikal yang sesuai. SIMD pada CPU digunakan.
 route_stdin	Memproses aliran stdin dengan bebenang pekerja CPU
@@ -129,3 +127,7 @@ field_threads	Jalur CPU yang diminta
 field_repeat	Imbasan yang diukur
 field_batch	Had kelompok GPU (MiB)
 positive_integer	Masukkan integer positif.
+limit	Berhenti selepas sejumlah N rekod sepadan merentas semua input sebelum pengagregatan.
+route_stream	CPU memproses aliran yang dinyahmampat
+route_multi	Enjin dipilih bagi setiap input
+projection_duplicate	Nama medan output berulang

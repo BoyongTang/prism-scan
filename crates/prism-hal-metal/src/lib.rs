@@ -24,8 +24,8 @@ pub struct GpuTileSummary {
     pub newlines_when_open: u64,
     /// Bits 0/1: final LF for either entry state. Bit 2: outgoing escape.
     pub flags: u64,
-    /// Bit 0 echoes the incoming escape computed by this tile's backtrack,
-    /// independently of its predecessor. All higher bits remain zero.
+    /// Bit 0 echoes this tile's precomputed incoming escape. Its predecessor
+    /// computes outgoing escape independently. All higher bits remain zero.
     pub _reserved: u64,
 }
 

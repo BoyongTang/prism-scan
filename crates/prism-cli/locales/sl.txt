@@ -13,13 +13,13 @@ help_command	Prikaži pomoč za ukaz
 version	Prikaži različico
 lang	Jezik pomoči in diagnostike
 languages	Podprti jeziki
-path	Vhodna datoteka. Za stdin uporabite - ali izpustite pot.
+path	Vhodne poti po vrsti (.gz in .zst). Za standardni vhod uporabite - ali poti izpustite.
 query_expr	Izraz za filtriranje ali združevanje zapisov
 output	Ciljna datoteka NDJSON
 target_bytes	Velikost izhoda v bajtih ali binarnih enotah, npr. 64K, 4MiB ali 1GiB
 seed	Seme za SplitMix64 v desetiškem ali šestnajstiškem zapisu
 dirty_ratio	Verjetnost neubežnega znaka LF v nizu med narekovaji
-gpu_threshold	Najmanjša velikost datoteke v MiB za poskus s strojnim GPU (0 poskusi vedno). Privzeto 64 MiB. Apple M5 Pro do 4 GiB uporablja SIMD.
+gpu_threshold	Najmanjša velikost datoteke za GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Ciljna velikost fizičnega bloka v MiB
 engine	Računsko zaledje. auto za stdin uporabi CPU SIMD, pri datotekah pa izbira glede na velikost.
 batch_mb	Omejitev paketa GPU v MiB (privzeto Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Vnesite nenegativno celo število z neobvezno binarno pripono K, M ali 
 bad_seed	Vnesite nepredznačeno 64-bitno število v desetiškem ali šestnajstiškem zapisu.
 bad_ratio	Vnesite končno verjetnost med 0 in 1.
 bad_integer	Vnesite nenegativno celo število v dovoljenem območju.
-stdin_gpu	GPU potrebuje preslikano datoteko. Za stdin uporabite auto ali simd.
+stdin_gpu	GPU zahteva datoteko, preslikano v pomnilnik. Za tokove uporabite auto ali simd.
 invalid_page	Neveljavna velikost sistemske strani
 invalid_chunk	Neveljavna velikost bloka za zahtevano mrežo
 size_overflow	Velikost presega podprti naslovni prostor
@@ -57,7 +57,6 @@ allocation	Dodelitev pomnilnika ni uspela
 operation_failed	Opravilo ni uspelo
 query_error	Napaka poizvedbe v stolpcu {column}: {detail}
 query_empty	Prazna poizvedba
-query_agg	Pričakovan je count ali stats(.path)
 query_trailing	Nepričakovan vnos na koncu
 query_complex	Presežena zahtevnost poizvedbe
 query_op	Pričakovan je primerjalni operator
@@ -83,7 +82,6 @@ route_simd	Izrecno izbran SIMD
 route_metal	Izrecno izbran Metal
 route_wgpu	Izrecno izbran wgpu/WGSL
 route_small	Vhod je pod pragom za GPU
-route_m5	Apple M5 Pro v izmerjenem območju do 4 GiB uporablja SIMD
 route_large	Dosežen je prag za GPU s primerno strojno opremo
 route_cpu	Ni primernega strojnega GPU, v uporabi je CPU SIMD
 route_stdin	Pretočna obdelava stdin v delovnih nitih CPU
@@ -129,3 +127,7 @@ field_threads	Zahtevane niti CPE
 field_repeat	Časovno merjeni pregledi
 field_batch	Omejitev paketa GPE (MiB)
 positive_integer	Vnesite pozitivno celo število.
+limit	Ustavi se po skupno N ujemanjih v vseh vhodih pred združevanjem.
+route_stream	CPU obdeluje razširjeni tok
+route_multi	Izbira pogona za vsak vhod
+projection_duplicate	Podvojeno ime izhodnega polja

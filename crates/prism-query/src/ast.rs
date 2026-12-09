@@ -1,4 +1,16 @@
-pub type FieldPath = Vec<String>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Segment {
+    Key(String),
+    Index(usize),
+}
+
+impl From<&str> for Segment {
+    fn from(key: &str) -> Self {
+        Self::Key(key.to_owned())
+    }
+}
+
+pub type FieldPath = Vec<Segment>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Number {
@@ -66,6 +78,8 @@ pub enum Expr {
 pub enum AggSpec {
     Count,
     Stats(FieldPath),
+    Project(Vec<FieldPath>),
+    GroupCount(FieldPath),
 }
 
 #[derive(Clone, Debug, PartialEq)]

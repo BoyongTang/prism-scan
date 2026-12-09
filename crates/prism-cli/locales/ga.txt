@@ -13,13 +13,13 @@ help_command	Taispeáin cabhair le hordú
 version	Taispeáin an leagan
 lang	Teanga na cabhrach agus an aschuir dhiagnóisigh
 languages	Teangacha a dtacaítear leo
-path	Comhad ionchuir. Úsáid - nó fág an chonair ar lár chun léamh ó stdin.
+path	Conairí ionchuir in ord (.gz agus .zst). Úsáid - nó fág na conairí ar lár don ionchur caighdeánach.
 query_expr	Slonn fiosrúcháin chun taifid a scagadh nó a chomhiomlánú
 output	Ceann scríbe an chomhaid NDJSON a ghintear
 target_bytes	Méid an aschuir i mbearta nó in aonaid dhénártha, mar shampla 64K, 4MiB nó 1GiB
 seed	Síol SplitMix64 i bhfoirm dheachúil nó heicsidheachúil
 dirty_ratio	Dóchúlacht go mbeidh LF lom i dteaghrán atá idir chomharthaí athfhriotail
-gpu_threshold	Íosmhéid comhaid i MiB chun GPU crua-earraí a thriail (triall i gcónaí le 0). Is é 64 MiB an réamhshocrú. Úsáideann Apple M5 Pro SIMD suas go 4 GiB.
+gpu_threshold	Íosmhéid comhaid don GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Spriocmhéid an bhloic fhisiciúil i MiB
 engine	Inneall ríomha. Úsáideann auto CPU SIMD do stdin agus roghnaíonn sé crua-earraí de réir mhéid an chomhaid.
 batch_mb	Teorainn bhaisc an GPU i MiB (réamhshocrú 256 do Metal, 32 do wgpu)
@@ -41,7 +41,7 @@ bad_size	Úsáid slánuimhir neamh-dhiúltach agus an iarmhír dhénártha roghn
 bad_seed	Úsáid síol 64 giotán gan chomhartha i bhfoirm dheachúil nó heicsidheachúil.
 bad_ratio	Úsáid dóchúlacht chríochta idir 0 agus 1.
 bad_integer	Úsáid slánuimhir neamh-dhiúltach laistigh den raon ceadaithe.
-stdin_gpu	Tá comhad mapáilte riachtanach d’innill GPU. Úsáid auto nó simd do stdin.
+stdin_gpu	Teastaíonn comhad mapáilte ón GPU. Úsáid auto nó simd le haghaidh sruthanna.
 invalid_page	Méid neamhbhailí leathanaigh córais
 invalid_chunk	Méid neamhbhailí bloic don ghreille iarrtha
 size_overflow	Sáraíonn an méid an spás seoltaí a dtacaítear leis
@@ -57,7 +57,6 @@ allocation	Theip ar leithdháileadh cuimhne
 operation_failed	Theip ar an oibríocht
 query_error	Earráid fiosrúcháin i gcolún {column}: {detail}
 query_empty	Fiosrúchán folamh
-query_agg	Bhíothas ag súil le count nó stats(.path)
 query_trailing	Ionchur gan choinne ag an deireadh
 query_complex	Sáraíodh teorainn chastachta an fhiosrúcháin
 query_op	Bhíothas ag súil le hoibreoir comparáide
@@ -83,7 +82,6 @@ route_simd	Roghnaíodh SIMD go sainráite
 route_metal	Roghnaíodh Metal go sainráite
 route_wgpu	Roghnaíodh wgpu/WGSL go sainráite
 route_small	Tá an t-ionchur faoi thairseach an GPU
-route_m5	Úsáideann Apple M5 Pro SIMD sa raon tomhaiste suas go 4 GiB
 route_large	Sroicheadh tairseach an GPU agus tá crua-earraí oiriúnacha ar fáil
 route_cpu	Níl GPU crua-earraí oiriúnach ar fáil, úsáidtear CPU SIMD
 route_stdin	Próiseáil srutha stdin le snáitheanna an LAP
@@ -129,3 +127,7 @@ field_threads	Snáitheanna CPU iarrtha
 field_repeat	Scananna tomhaiste
 field_batch	Teorainn bhaisc GPU (MiB)
 positive_integer	Cuir isteach slánuimhir dheimhneach.
+limit	Stop tar éis N taifead meaitseála thar na hionchuir uile roimh an gcomhiomlánú.
+route_stream	Próiseálann an LAP an sruth dí-chomhbhrúite
+route_multi	Roghnaítear inneall do gach ionchur
+projection_duplicate	Ainm réimse aschuir dúblach

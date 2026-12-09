@@ -30,11 +30,27 @@ pub fn has_odd_preceding_backslashes(full_buf: &[u8], offset: usize) -> bool {
     escape_at_end(&full_buf[..offset], false)
 }
 
-// Bound the reverse walk to one chunk. Only an all-slash chunk needs to
-// inherit the previous boundary's parity, even for runs spanning many pages.
-fn escape_at_end(bytes: &[u8], incoming: bool) -> bool {
-    let run = bytes.iter().rev().take_while(|&&b| b == b'\\').count();
-    (run % 2 == 1) ^ (run == bytes.len() && incoming)
+/// Escape parity at the end of a slice, relative to its incoming carry.
+/// Each complete eight-backslash word preserves parity. Looking only within
+/// this slice bounds the total work over disjoint chunks or GPU tiles.
+pub fn escape_at_end(bytes: &[u8], incoming: bool) -> bool {
+    if bytes.is_empty() {
+        return incoming;
+    }
+    if bytes.last() != Some(&b'\\') {
+        return false;
+    }
+    let words = bytes.rchunks_exact(8);
+    let head = words.remainder();
+    for word in words {
+        let different =
+            u64::from_le_bytes(word.try_into().expect("eight bytes")) ^ 0x5c5c_5c5c_5c5c_5c5c;
+        if different != 0 {
+            return (different.leading_zeros() / 8) & 1 != 0;
+        }
+    }
+    let suffix = head.iter().rev().take_while(|&&byte| byte == b'\\').count();
+    (suffix & 1 != 0) ^ (suffix == head.len() && incoming)
 }
 
 fn validate_sizes(page_size: usize, target_chunk_size: usize) -> Result<(), PrismError> {
@@ -111,6 +127,22 @@ impl ChunkPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suffix_parity_matches_bytewise_state_for_all_word_remainders() {
+        for len in 0..=65 {
+            for slashes in 0..=len {
+                let mut bytes = vec![0xff; len];
+                bytes[len - slashes..].fill(b'\\');
+                for incoming in [false, true] {
+                    let expected = bytes
+                        .iter()
+                        .fold(incoming, |escaped, &byte| byte == b'\\' && !escaped);
+                    assert_eq!(escape_at_end(&bytes, incoming), expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn rejects_invalid_page_or_macro_chunk() {

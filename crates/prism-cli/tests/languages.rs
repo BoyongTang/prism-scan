@@ -219,3 +219,25 @@ fn localized_runtime_keeps_json_and_selected_bytes_language_independent() {
         .unwrap()
         .contains(catalog_text(catalog, "query_op")));
 }
+
+#[test]
+fn both_installed_names_show_their_own_version_and_help() {
+    for (name, bin) in [
+        ("prism", env!("CARGO_BIN_EXE_prism")),
+        ("prism-cli", env!("CARGO_BIN_EXE_prism-cli")),
+    ] {
+        let version = stdout(Command::new(bin).arg("--version").output().unwrap());
+        assert_eq!(
+            version.trim(),
+            format!("{name} {}", env!("CARGO_PKG_VERSION"))
+        );
+        let help = stdout(
+            Command::new(bin)
+                .args(["--lang", "en", "query", "--help"])
+                .output()
+                .unwrap(),
+        );
+        assert!(help.contains(&format!("Usage: {name} query")), "{help}");
+        assert!(help.contains("--limit"));
+    }
+}

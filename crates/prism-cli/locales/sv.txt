@@ -13,13 +13,13 @@ help_command	Visa hjälp för ett kommando
 version	Visa versionen
 lang	Språk för hjälp och diagnostik
 languages	Språk som stöds
-path	Indatafil. Ange - eller utelämna sökvägen för att läsa standardindata.
+path	Indatasökvägar i ordning (.gz och .zst). Ange - eller utelämna sökvägarna för standardindata.
 query_expr	Frågeuttryck för filtrering eller aggregering av poster
 output	Sökväg för den genererade NDJSON-filen
 target_bytes	Filstorlek i byte eller binära enheter som 64K, 4MiB och 1GiB
 seed	Startvärde för SplitMix64 i decimal eller hexadecimal form
 dirty_ratio	Sannolikhet för ett oskyddat LF i en citerad sträng
-gpu_threshold	Minsta filstorlek i MiB för GPU. 0 provar alltid. Standard är 64 MiB. Apple M5 Pro använder SIMD upp till 4 GiB.
+gpu_threshold	Minsta filstorlek för GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Önskad fysisk blockstorlek i MiB
 engine	Beräkningsmotor. auto använder CPU SIMD för standardindata och väljer maskinvara efter filstorlek.
 batch_mb	Övre GPU-batchstorlek i MiB (Metal 256, wgpu 32 som standard)
@@ -41,7 +41,7 @@ bad_size	Ange ett icke-negativt heltal, eventuellt med den binära enheten K, M 
 bad_seed	Ange ett 64-bitars startvärde utan tecken i decimal eller hexadecimal form.
 bad_ratio	Ange en ändlig sannolikhet mellan 0 och 1.
 bad_integer	Ange ett icke-negativt heltal inom tillåtet intervall.
-stdin_gpu	GPU-motorer kräver en minnesmappad fil. Använd auto eller simd för standardindata.
+stdin_gpu	GPU kräver en minnesmappad fil. Använd auto eller simd för strömmar.
 invalid_page	Ogiltig sidstorlek i systemet
 invalid_chunk	Ogiltig blockstorlek för valt rutnät
 size_overflow	Storleken överskrider adressrymden
@@ -57,7 +57,6 @@ allocation	Minnesallokeringen misslyckades
 operation_failed	Åtgärden misslyckades
 query_error	Frågefel i kolumn {column}: {detail}
 query_empty	Tom fråga
-query_agg	Förväntade count eller stats(.path)
 query_trailing	Oväntad avslutande indata
 query_complex	Frågan är för komplex
 query_op	Förväntade en jämförelseoperator
@@ -83,7 +82,6 @@ route_simd	SIMD uttryckligen valt
 route_metal	Metal uttryckligen valt
 route_wgpu	wgpu/WGSL uttryckligen valt
 route_small	Indata under GPU-tröskeln
-route_m5	Apple M5 Pro använder SIMD upp till den uppmätta gränsen på 4 GiB
 route_large	GPU-tröskeln uppnådd med lämplig maskinvara
 route_cpu	Ingen lämplig GPU. Använder CPU SIMD
 route_stdin	Standardindata strömmas med CPU-trådar
@@ -129,3 +127,7 @@ field_threads	Begärda CPU-trådar
 field_repeat	Tidtagna skanningar
 field_batch	Gräns för GPU-batch (MiB)
 positive_integer	Ange ett positivt heltal.
+limit	Stoppa efter totalt N matchande poster från alla indata före aggregering.
+route_stream	CPU bearbetar den uppackade strömmen
+route_multi	Motor vald för varje indata
+projection_duplicate	Dubblerat utdatafältnamn
