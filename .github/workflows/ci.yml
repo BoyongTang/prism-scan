@@ -45,6 +45,13 @@ jobs:
           rustc -vV | tr -d '\r' | grep -Fx 'host: ${{ matrix.target }}'
           if [[ "$RUNNER_OS" = macOS ]]; then test "$(getconf PAGESIZE)" = 16384; fi
           if [[ "$RUNNER_OS" = Linux && "$RUNNER_ARCH" = X64 ]]; then test "$(getconf PAGESIZE)" = 4096; fi
+      - name: Check the minimum supported Rust version
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/prism-msrv
+        run: |
+          rustup toolchain install 1.80.1 --profile minimal
+          cargo +1.80.1 check --locked --workspace --all-targets
       - name: Select Mesa Lavapipe
         if: runner.os == 'Linux'
         run: |

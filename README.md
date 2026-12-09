@@ -52,6 +52,8 @@ prism scan sample.ndjson --verify-oracle --repeat 5 --json
 * `stats(.field)` reports the number of matches, numeric count, sum, min, max and mean. The sum uses Neumaier compensation when adding records and combining parallel results.
 * Plain-file scans use a read-only mapping. Keep the file’s contents and length stable while mapped. Streams use CPU workers. Multiple-file `scan --json` emits a report per input. Query output can be piped directly; `--stats` writes diagnostics to stderr. `--lang` selects the help and diagnostic language.
 
+Rust callers constructing an AST directly use `Segment::Key` and `Segment::Index` for each `FieldPath` component. Callers that parse query text can keep using `prism_query::parse`.
+
 ## How the engines fit together
 
 | Stage | Implementation |

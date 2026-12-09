@@ -141,9 +141,9 @@ fn expand(path: &Path) -> Box<dyn Iterator<Item = PathResult> + '_> {
         return Box::new(std::iter::once(Ok(path.to_owned())));
     }
     let options = glob::MatchOptions {
-        require_literal_leading_dot: true,
+        case_sensitive: !cfg!(windows),
+        require_literal_leading_dot: !cfg!(windows),
         require_literal_separator: true,
-        ..glob::MatchOptions::new()
     };
     match glob::glob_with(path.to_str().expect("checked by is_pattern"), options) {
         Ok(paths) => {

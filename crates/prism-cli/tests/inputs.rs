@@ -219,3 +219,17 @@ fn scan_json_escapes_control_characters_in_paths() {
     assert_eq!(text.lines().count(), 2);
     assert!(text.contains(r#"a\u000a\"test\\""#), "{text}");
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_glob_accepts_rotated_extension_case_and_escapes_separators() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("Service.NDJSON"), b"{}").unwrap();
+    let pattern = dir.path().join("*.ndjson");
+    let out = ok(cli().args(["scan", "--json"]).arg(pattern));
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.lines().count(), 1);
+    assert!(text.starts_with("{\"path\":"), "{text}");
+    assert!(text.contains(r#"\\Service.NDJSON""#), "{text}");
+    assert!(text.contains("\"records\":1,"), "{text}");
+}

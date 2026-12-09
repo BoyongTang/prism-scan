@@ -1,6 +1,6 @@
 # Query and native Metal improvements
 
-Measured on 2026-12-09 on an Apple M5 Pro (18 CPU cores, 48 GiB unified memory), macOS 27.3, 16 KiB pages. Both executables used a release build and the same 1,073,741,824-byte file, generated with seed `0x505249534D5F5031`. The baseline was the public v0.1.0 source at `b044672`.
+Measured on 2026-12-09 on an Apple M5 Pro (18 CPU cores, 48 GiB unified memory), macOS 27.3, 16 KiB pages. Both executables used a release build and the same 1,073,741,824-byte file, generated with seed `0x505249534D5F5031`. The baseline was the public v0.1.0 source at `b044672`. The query comparison used the implementation in [7e43f05](https://github.com/BoyongTang/prism-scan/commit/7e43f0568884ea2e84c985237a3206b88f9f5759).
 
 ## File queries
 

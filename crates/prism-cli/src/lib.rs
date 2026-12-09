@@ -504,8 +504,8 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
                 streaming::scan(args, reader, source, label, &path)?
             }
         };
-        if status != ExitCode::SUCCESS {
-            return Ok(status);
+        if status != 0 {
+            return Ok(ExitCode::from(status));
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -516,7 +516,7 @@ fn scan_mapped(
     mmap: &MmapFile,
     start: Instant,
     label: Option<&Path>,
-) -> Result<ExitCode, Box<dyn Error>> {
+) -> Result<u8, Box<dyn Error>> {
     let map_time = start.elapsed();
     let chunk_bytes = args
         .chunk_mb
@@ -566,7 +566,7 @@ fn scan_mapped(
                     lang.field("run"),
                     index + 1
                 )?;
-                return Ok(ExitCode::from(status));
+                return Ok(status);
             }
         }
         Some(elapsed)
@@ -607,7 +607,7 @@ fn scan_mapped(
         panel.route(&backend, selection_reason, batch_bytes);
         panel.print()?;
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(0)
 }
 
 fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {

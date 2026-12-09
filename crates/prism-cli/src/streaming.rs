@@ -10,7 +10,7 @@ pub(super) fn scan(
     source: &'static str,
     label: Option<&Path>,
     path: &Path,
-) -> Result<ExitCode, Box<dyn Error>> {
+) -> Result<u8, Box<dyn Error>> {
     if args.chunk_mb == 0 {
         return Err(PrismError::InvalidChunkSize.into());
     }
@@ -93,7 +93,7 @@ pub(super) fn scan(
         for (_, s) in &runs {
             let status = verify(kernel.name(), s, &expected, &mut io::stderr().lock())?;
             if status != 0 {
-                return Ok(ExitCode::from(status));
+                return Ok(status);
             }
         }
     }
@@ -123,5 +123,5 @@ pub(super) fn scan(
         panel.records = runs[0].1.records;
         panel.print()?;
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(0)
 }

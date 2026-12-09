@@ -51,6 +51,8 @@ prism-cli scan /tmp/prism-events.ndjson --engine vulkan --batch-mb 32 --verify-o
 
 `--stats` 写入 stderr。stdout 可直接交给下游工具。面板报告输入字节数、页大小、块与余数、实际后端、路由原因、分阶段时间以及处理速率。文件和流均可使用，stdin 的映射时间显示 N/A。面板速率按内核加求值归约时间计算，竞品报告另用完整进程墙钟计时。
 
+直接在 Rust 中构造查询 AST 的调用者，需要用 `Segment::Key` 或 `Segment::Index` 表示每一层字段路径。文本查询继续通过 `prism_query::parse` 解析。
+
 ## 数据怎样经过硬件
 
 ~~~mermaid
