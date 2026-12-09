@@ -6,7 +6,9 @@ prism-scan 在 NDJSON 日志中定界记录、筛选原始行并计算数值聚�
 
 ## 安装
 
-本分支的变更计划随 v0.2.0 发布。当前源码安装主命令 `prism`，同时提供兼容命令 `prism-cli`。v0.1.0 下载包中的命令为 `prism-cli`。当前发布矩阵覆盖 Apple Silicon macOS、x86_64 与 ARM64 Linux，以及 x86_64 Windows，生成归档和 SHA256SUMS。源码安装需要 Rust 1.80 或更新版本以及能编译内置 Zstandard 解码器的 C 工具链。Linux 和 Windows 的 WGSL 路径需要系统 Vulkan 驱动，Apple Silicon 可以使用原生 Metal。WGSL 源码嵌入二进制，创建设备管线时由 Rust 的 wgpu/Naga 处理，无需安装 glslc。
+v0.2.0 提供主命令 `prism` 和兼容命令 `prism-cli`。可下载 Apple Silicon macOS、x86-64 或 ARM64 Linux、x86-64 Windows 的原生归档，解压前用 `SHA256SUMS` 核对文件。[v0.2.0 下载与校验和](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
+
+源码安装需要 Rust 1.80 或更新版本以及能编译内置 Zstandard 解码器的 C 工具链。Linux 和 Windows 的 WGSL 路径需要系统 Vulkan 驱动，Apple Silicon 可以使用原生 Metal。WGSL 源码嵌入二进制，创建设备管线时由 Rust 的 wgpu/Naga 处理，无需安装 glslc。
 
 ~~~sh
 cargo install --locked --path crates/prism-cli
@@ -23,11 +25,11 @@ prism query '.status >= 500 | group_by(.service) | count' yesterday.gz today.zst
 
 输入按参数顺序处理。带引号的通配符按路径排序展开。多文件查询共用计数、聚合与输出上限。普通 gzip、Zstandard 文件的限额查询可在后台解压，同时并行求值；stdin 和 FIFO 使用短读，写端保持打开也能返回。每个新文件重置引号和转义状态，同一命令内符合条件的普通文件复用 GPU 设备和管线。`--limit` 在聚合前对所有输入的匹配条数设定总上限。`--limit 0` 直接给出该输出模式的空结果，允许输入路径缺失、通配符无匹配或 stdin 仍打开。数组下标从 0 开始，投影缺失字段输出 null。分组按键稳定输出；内存开销随不同键的数量和长度增长。数值聚合采用 Neumaier 补偿求和。
 
-新版与 v0.1.0 在同一份 1 GiB 输入上交替运行五轮，auth 错误日志保序输出从 264.220 ms 降至 143.220 ms（1.84 倍），同一筛选加延迟聚合从 259.657 ms 降至 136.884 ms（1.90 倍）。报告也列出普通日志和全反斜杠输入的原生 Metal 对比。[新版与 v0.1.0 对照实测](docs/bench-query-metal.md)
+v0.2.0 开发期间的查询实现与 v0.1.0 在同一份 1 GiB 输入上交替运行五轮，auth 错误日志保序输出从 264.220 ms 降至 143.220 ms（1.84 倍），同一筛选加延迟聚合从 259.657 ms 降至 136.884 ms（1.90 倍）。报告也列出普通日志和全反斜杠输入的原生 Metal 对比。[新版与 v0.1.0 对照实测](docs/bench-query-metal.md)
 
 ## 扫描与查询
 
-帮助、诊断与人类可读的扫描报告支持全局选项 `--lang`。例如，`prism-cli --lang fr query --help` 显示法语帮助。自动选取时依次读取 `PRISM_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`。命令名、查询语法、JSON 字段及查询输出在各语言下通用。[语言代码与本地化指南](docs/i18n/README.md) · [多语言版本说明](docs/i18n/release-v0.1.0.md)
+帮助、诊断与人类可读的扫描报告支持全局选项 `--lang`。例如，`prism-cli --lang fr query --help` 显示法语帮助。自动选取时依次读取 `PRISM_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`。命令名、查询语法、JSON 字段及查询输出在各语言下通用。[语言代码与本地化指南](docs/i18n/README.md) · [v0.2.0 多语言版本说明](docs/i18n/release-v0.2.0.md)
 
 ~~~sh
 # 生成精确大小的脏日志，核对标量 oracle，并查看重复扫描的分布

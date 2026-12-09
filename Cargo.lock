@@ -848,7 +848,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "prism-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "flate2",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "prism-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "memmap2",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "prism-hal-metal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "objc2",
  "objc2-foundation",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "prism-hal-simd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "prism-core",
  "prism-scalar",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "prism-hal-vulkan"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pollster",
  "prism-core",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "prism-query"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "memchr",
  "prism-core",
@@ -930,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "prism-scalar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "prism-core",
  "tempfile",

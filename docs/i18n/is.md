@@ -1,18 +1,18 @@
 # prism-scan · Íslenska
 
-[Öll tungumál](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Öll tungumál](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan síar NDJSON-færslur og reiknar samantektir án þess að breyta röð færslanna. Skanninn fylgir gæsalöppum yfir skil milli blokka svo að línuskil innan strengs kljúfi ekki færsluna.
 
 ## Uppsetning
 
-Sæktu pakkann fyrir macOS á Apple Silicon eða Linux á x86_64 og sannreyndu hann með SHA256SUMS. Til að þýða frumkóðann þarf Rust 1.80 eða nýrri útgáfu og tengiforrit.
+Veldu pakkann sem hentar stýrikerfinu og örgjörvanum þínum. Áður en þú afþjappar hann skaltu bera SHA-256-gildið saman við gildið í `SHA256SUMS`. Til að byggja úr frumkóða þarf Rust 1.80 eða nýrra og C-þýðingartól fyrir viðkomandi kerfi.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Gátstölur](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Gátstölur](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang is --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang is --help
 ```
 
 ## Skönnun og fyrirspurnir
@@ -22,8 +22,9 @@ Skipanirnar hér að neðan búa til gild NDJSON-gögn, sannreyna niðurstöðu 
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang is scan "$input" --verify-oracle --stats
-prism-cli --lang is query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang is scan "$input" --verify-oracle --stats
+prism --lang is query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang is query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ Taflan sýnir mælingar á 1 GiB af gögnum á Apple M5 Pro með 48 GiB af samei
 
 Útgáfa 0.1.0 bætir við WGSL-reiknivél með tvöföldum biðminnum fyrir Vulkan á Linux og Windows. Apple Silicon styður innbyggða Metal-vinnslu án afritunar. Ef aðeins er tiltækur hugbúnaðarrekill velur sjálfvirka stillingin SIMD á aðalörgjörvanum. Skönnun og fyrirspurnir geta lesið úr skrám og af staðalinntaki.
 
-[Um útgáfuna · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Um útgáfuna · v0.2.0](release-v0.2.0.md) · [Um útgáfuna · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

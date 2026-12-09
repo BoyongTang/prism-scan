@@ -1,18 +1,18 @@
 # prism-scan · Latviešu
 
-[Visas valodas](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Visas valodas](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filtrē NDJSON ierakstus sākotnējā secībā un aprēķina skaitlisko lauku statistiku. Nosakot ierakstu robežas, skeneris ņem vērā pēdiņas un atsoļa secības, tāpēc atpazīst arī rindas pārtraukumu rakstzīmju virknes iekšpusē.
 
 ## Instalēšana
 
-Izlaidumam ir pievienoti tar.gz arhīvi macOS datoriem ar Apple Silicon un Linux datoriem ar x86_64 arhitektūru. Salīdziniet lejupielādētā arhīva kontrolsummu ar vērtību failā `SHA256SUMS`. Lai būvētu programmu no pirmkoda, vajadzīga Rust versija 1.80 vai jaunāka un mērķplatformas saišu redaktors.
+Izvēlieties savai operētājsistēmai un procesora arhitektūrai piemērotu arhīvu. Pirms atarhivēšanas salīdziniet tā SHA-256 kontrolsummu ar vērtību failā `SHA256SUMS`. Būvēšanai no pirmkoda vajadzīga Rust 1.80 vai jaunāka versija un jūsu platformai paredzētie C kompilēšanas rīki.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [SHA-256 kontrolsummas](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [SHA-256 kontrolsummas](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang lv --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang lv --help
 ```
 
 ## Pirmie soļi
@@ -22,8 +22,9 @@ Piemērā tiek izveidots derīgs NDJSON fails, skenēšanas rezultāts tiek pār
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang lv scan "$input" --verify-oracle --stats
-prism-cli --lang lv query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang lv scan "$input" --verify-oracle --stats
+prism --lang lv query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang lv query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ Katrā mērījumā ar Apple M5 Pro apstrādāts 1 GiB datu. Datoram bija 48 GiB 
 
 Versija v0.1.0 papildina apstrādi ar CPU un macOS iebūvēto Metal atbalstu ar GPU aprēķiniem, kuros izmanto WGSL un divus pārmaiņus lietotus pārsūtīšanas buferus. Linux un Windows sistēmās šī realizācija izmanto Vulkan. Ja pieejams tikai programmatūras Vulkan adapteris, `auto` izvēlas CPU SIMD instrukcijas. Datus var lasīt no faila vai standarta ievades.
 
-[Jaunumi versijā v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Jaunumi versijā v0.2.0](release-v0.2.0.md) · [Jaunumi versijā v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

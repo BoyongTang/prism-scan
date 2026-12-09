@@ -1,18 +1,18 @@
 # prism-scan · 繁體中文
 
-[所有語言](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[所有語言](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan 可依輸入順序篩選 NDJSON 記錄並計算彙總值。掃描器會跨區塊追蹤引號狀態，把字串內的換行視為內容，避免切斷記錄。
 
 ## 安裝
 
-下載適用於 Apple Silicon macOS 或 x86_64 Linux 的壓縮檔，以 SHA256SUMS 驗證後再解壓縮。如需從原始碼建置，請使用 Rust 1.80 以上版本及本機連結器。
+請選擇符合您的作業系統和處理器架構的壓縮檔，解壓縮前將 SHA-256 雜湊值與 `SHA256SUMS` 核對。從原始碼建置需要 Rust 1.80 以上版本，以及適用於該平台的 C 編譯工具鏈。
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [校驗碼](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [校驗碼](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang zh-Hant --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang zh-Hant --help
 ```
 
 ## 掃描與查詢
@@ -22,8 +22,9 @@ prism-cli --lang zh-Hant --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang zh-Hant scan "$input" --verify-oracle --stats
-prism-cli --lang zh-Hant query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang zh-Hant scan "$input" --verify-oracle --stats
+prism --lang zh-Hant query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang zh-Hant query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 v0.1.0 新增雙緩衝 WGSL 運算後端，可在 Linux 和 Windows 上透過 Vulkan 執行。Apple Silicon 可使用原生零拷貝 Metal，或透過 wgpu-Metal 執行同一份著色器。只有軟體轉譯器時，自動模式會選用 CPU SIMD。掃描與查詢皆可讀取記憶體映射檔案或標準輸入。
 
-[版本說明 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[版本說明 · v0.2.0](release-v0.2.0.md) · [版本說明 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

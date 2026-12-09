@@ -13,7 +13,7 @@ cargo install --locked --path crates/prism-cli
 prism --help
 ```
 
-The changes in this branch are intended for v0.2.0. The source installs both `prism` and the compatible `prism-cli` command. The published v0.1.0 archives use `prism-cli`. [Downloads and SHA-256 checksums](https://github.com/BoyongTang/prism-scan/releases)
+v0.2.0 includes `prism` and the compatible `prism-cli` command. Download the native archive for Apple Silicon macOS, x86-64 or ARM64 Linux, or x86-64 Windows. Verify it against `SHA256SUMS` before extracting. [v0.2.0 downloads and checksums](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0) · [Release notes in 41 languages](docs/i18n/release-v0.2.0.md)
 
 ## Prism, jq and ripgrep on 1 GiB of logs
 
@@ -26,7 +26,7 @@ These **v0.1.0** medians include process startup, scanning, evaluation and writi
 
 Prism and jq wrote the same 426,259 records in the same order in the first test, and computed the same statistics for 1,700,751 records in the second. Their median time ratios were **46.93×** and **81.71×**. The regex matched 1,700,751 rows across all services. The separately measured **138.55 GB/s** figure covers the P2 NEON scan kernel. [Commands, hashes and raw measurements](docs/bench-v0.1.0.md) · [P2 scan methodology](docs/bench-p2.md)
 
-In a separate five-pair comparison on the same 1 GiB fixture, the current source reduced the ordered auth filter from **264.220 to 143.220 ms** (1.84×) and the combined auth filter and latency aggregation from **259.657 to 136.884 ms** (1.90×). [Before-and-after measurements](docs/bench-query-metal.md)
+In a separate five-pair comparison on the same 1 GiB fixture, the query implementation measured during v0.2.0 development reduced the ordered auth filter from **264.220 to 143.220 ms** (1.84×) and the combined auth filter and latency aggregation from **259.657 to 136.884 ms** (1.90×). [Before-and-after measurements](docs/bench-query-metal.md)
 
 ## Search rotated logs
 

@@ -17,7 +17,7 @@ members = [
 block = { path = "vendor/block" }
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT"
@@ -25,14 +25,14 @@ repository = "https://github.com/BoyongTang/prism-scan"
 keywords = ["ndjson", "simd", "query", "logs"]
 
 [workspace.dependencies]
-prism-hal-vulkan = { path = "crates/prism-hal-vulkan", version = "0.1.0" }
-prism-query = { path = "crates/prism-query", version = "0.1.0" }
+prism-hal-vulkan = { path = "crates/prism-hal-vulkan", version = "0.2.0" }
+prism-query = { path = "crates/prism-query", version = "0.2.0" }
 proptest = { version = "=1.5.0", default-features = false, features = ["std"] }
 rayon = "=1.10.0"
-prism-hal-metal = { path = "crates/prism-hal-metal", version = "0.1.0" }
-prism-hal-simd = { path = "crates/prism-hal-simd", version = "0.1.0" }
-prism-core = { path = "crates/prism-core", version = "0.1.0" }
-prism-scalar = { path = "crates/prism-scalar", version = "0.1.0" }
+prism-hal-metal = { path = "crates/prism-hal-metal", version = "0.2.0" }
+prism-hal-simd = { path = "crates/prism-hal-simd", version = "0.2.0" }
+prism-core = { path = "crates/prism-core", version = "0.2.0" }
+prism-scalar = { path = "crates/prism-scalar", version = "0.2.0" }
 memmap2 = "0.9"
 libc = "0.2"
 clap = { version = "=4.5.23", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }

@@ -54,4 +54,4 @@ An explicit `--lang` takes precedence over `PRISM_LANG`, `LC_ALL`, `LC_MESSAGES`
 
 The ten most spoken languages are selected by total first- and second-language speakers in Ethnologue’s 2026 edition. Additional guides cover official or primary written administrative languages used across the 43 economies in the IMF’s October 2026 advanced-economy group. A shared language has one guide across regions. Simplified and Traditional Chinese and the two Norwegian written standards have separate guides. [Ethnologue 200](https://shop.ethnologue.com/products/2026-ethnologue-200) · [2026 top ten by total speakers](https://www.howrare.me/library/language) · [IMF WEO country groups, p. 4](https://data.imf.org/-/media/iData/External-Storage/Documents/C4182C5C54794FC48892DE8F6C74FF82/en/October-2026-WEO-Database-Appendix.pdf#page=4)
 
-[Release notes / 版本说明](release-v0.1.0.md) · [Benchmarks / 基准报告](../bench-v0.1.0.md) · [README](../../README.md)
+[v0.2.0 release notes / 版本说明](release-v0.2.0.md) · [v0.2.0 benchmarks / 基准报告](../bench-query-metal.md) · [v0.1.0 release notes / 历史版本说明](release-v0.1.0.md) · [README](../../README.md)

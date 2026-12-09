@@ -1,18 +1,18 @@
 # prism-scan · Español
 
-[Todos los idiomas](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Todos los idiomas](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan identifica los registros de un archivo NDJSON, filtra las filas conservando su orden de entrada y calcula estadísticas sobre campos numéricos. Reconoce los saltos de línea dentro de una cadena entre comillas y los conserva como parte del registro.
 
 ## Instalación
 
-Descarga el archivo tar.gz para macOS con Apple Silicon o para Linux x86_64. Antes de extraerlo, compara su suma SHA-256 con la de `SHA256SUMS`. También puedes compilar desde el código fuente con Rust 1.80 o posterior.
+Elige el archivo correspondiente a tu sistema operativo y procesador. Antes de extraerlo, compara su suma SHA-256 con la publicada en `SHA256SUMS`. Para compilar desde el código fuente necesitas Rust 1.80 o posterior y las herramientas de compilación de C de tu plataforma.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Sumas de comprobación SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Sumas de comprobación SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang es --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang es --help
 ```
 
 ## Escaneo y consultas
@@ -22,8 +22,9 @@ Los comandos siguientes generan un archivo NDJSON válido, contrastan el resulta
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang es scan "$input" --verify-oracle --stats
-prism-cli --lang es query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang es scan "$input" --verify-oracle --stats
+prism --lang es query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang es query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ La tabla recoge mediciones con una entrada de 1 GiB en un Apple M5 Pro con 48 Gi
 
 El motor WGSL de v0.1.0 usa dos búferes para cargar un lote mientras la GPU procesa el anterior. Utiliza Vulkan en Linux y Windows. macOS también dispone de un motor Metal nativo. Si solo hay un adaptador de software que se ejecuta en la CPU, el modo `auto` elige SIMD. Se admiten archivos y entrada estándar (stdin).
 
-[Novedades de v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Novedades de v0.2.0](release-v0.2.0.md) · [Novedades de v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

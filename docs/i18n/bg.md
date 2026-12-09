@@ -1,18 +1,18 @@
 # prism-scan · Български
 
-[Всички езици](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Всички езици](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan филтрира записи във формат NDJSON, запазва първоначалния им ред и изчислява статистики за числовите полета. При определяне на границите на записите скенерът следи кавичките и екраниращите знаци, така че разпознава и нов ред вътре в низ.
 
 ## Инсталиране
 
-За macOS с Apple Silicon и за Linux на x86_64 са налични архиви tar.gz. Сравнете контролната сума на изтегления архив със стойността във файла `SHA256SUMS`. За компилиране от изходния код са нужни Rust 1.80 или по-нова версия и свързваща програма за съответната платформа.
+Изберете архива за вашата операционна система и процесорна архитектура. Преди разархивиране сравнете контролната му сума SHA-256 със стойността в `SHA256SUMS`. За компилиране от изходен код са необходими Rust 1.80 или по-нова версия и инструменти за компилиране на C за вашата платформа.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Контролни суми SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Контролни суми SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang bg --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang bg --help
 ```
 
 ## Първи стъпки
@@ -22,8 +22,9 @@ prism-cli --lang bg --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang bg scan "$input" --verify-oracle --stats
-prism-cli --lang bg query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang bg scan "$input" --verify-oracle --stats
+prism --lang bg query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang bg query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 Версия v0.1.0 добавя обработка на GPU с WGSL и два редуващи се буфера за пренос. В Linux и Windows този режим използва Vulkan, а в macOS е налична и собствена реализация за Metal. Ако е наличен само софтуерен Vulkan адаптер, `auto` избира SIMD на процесора. Входните данни могат да идват от файл или от стандартния вход.
 
-[Ново във v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Ново във v0.2.0](release-v0.2.0.md) · [Ново във v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

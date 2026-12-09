@@ -1,18 +1,18 @@
 # prism-scan · Ελληνικά
 
-[Όλες οι γλώσσες](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Όλες οι γλώσσες](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 Το prism-scan φιλτράρει εγγραφές NDJSON διατηρώντας την αρχική τους σειρά και υπολογίζει στατιστικά για αριθμητικά πεδία. Για να εντοπίσει τα όρια των εγγραφών, λαμβάνει υπόψη τα εισαγωγικά και τις ακολουθίες διαφυγής. Έτσι αναγνωρίζει και μια αλλαγή γραμμής μέσα σε συμβολοσειρά.
 
 ## Εγκατάσταση
 
-Η έκδοση περιλαμβάνει αρχεία tar.gz για macOS σε Apple Silicon και για Linux σε x86_64. Συγκρίνετε το άθροισμα ελέγχου του αρχείου που κατεβάσατε με την τιμή στο `SHA256SUMS`. Για μεταγλώττιση από τον πηγαίο κώδικα χρειάζεστε Rust 1.80 ή νεότερη έκδοση και συνδέτη για την πλατφόρμα σας.
+Επιλέξτε το αρχείο για το λειτουργικό σας σύστημα και την αρχιτεκτονική του επεξεργαστή σας. Πριν από την αποσυμπίεση, συγκρίνετε το άθροισμα SHA-256 με την τιμή στο `SHA256SUMS`. Για μεταγλώττιση από τον πηγαίο κώδικα χρειάζεστε Rust 1.80 ή νεότερη έκδοση και εργαλεία μεταγλώττισης C για την πλατφόρμα σας.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Αθροίσματα ελέγχου SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Αθροίσματα ελέγχου SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang el --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang el --help
 ```
 
 ## Πρώτα βήματα
@@ -22,8 +22,9 @@ prism-cli --lang el --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang el scan "$input" --verify-oracle --stats
-prism-cli --lang el query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang el scan "$input" --verify-oracle --stats
+prism --lang el query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang el query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 Η v0.1.0 προσθέτει, δίπλα στην επεξεργασία με CPU και στην εγγενή υποστήριξη Metal για macOS, μια υλοποίηση για GPU με WGSL και δύο εναλλασσόμενες ενδιάμεσες μνήμες μεταφοράς. Σε Linux και Windows χρησιμοποιεί Vulkan. Αν διατίθεται μόνο προσαρμογέας Vulkan που υλοποιείται σε λογισμικό, η λειτουργία `auto` επιλέγει SIMD στη CPU. Η είσοδος μπορεί να προέρχεται από αρχείο ή από την τυπική είσοδο.
 
-[Νέα στην έκδοση v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Νέα στην έκδοση v0.2.0](release-v0.2.0.md) · [Νέα στην έκδοση v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

@@ -1,18 +1,18 @@
 # prism-scan · Norsk nynorsk
 
-[Alle språk](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Alle språk](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filtrerer NDJSON og reknar ut statistikk medan postane held på rekkjefølgja frå inndata. Skannaren følgjer tekststrengar over blokkgrenser, slik at eit linjeskift i ein streng ikkje deler posten.
 
 ## Installasjon
 
-Last ned arkivet for macOS på Apple Silicon eller Linux på x86_64, og kontroller det med SHA256SUMS. For å byggje frå kjeldekoden treng du Rust 1.80 eller nyare og ein lenkjar.
+Vel arkivet som passar til operativsystemet og prosessoren din. Samanlikn SHA-256-summen med verdien i `SHA256SUMS` før du pakkar ut arkivet. For å byggje frå kjeldekoden treng du Rust 1.80 eller nyare og C-byggjeverktøy for plattforma di.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Kontrollsummar](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Kontrollsummar](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang nn --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang nn --help
 ```
 
 ## Skanning og spørjingar
@@ -22,8 +22,9 @@ Kommandoane nedanfor lagar gyldig NDJSON, samanliknar skanninga med ei uavhengig
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang nn scan "$input" --verify-oracle --stats
-prism-cli --lang nn query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang nn scan "$input" --verify-oracle --stats
+prism --lang nn query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang nn query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ Tabellen viser målingar med 1 GiB data på ein Apple M5 Pro med 48 GiB sams min
 
 Versjon 0.1.0 legg til ein dobbeltbufra WGSL-motor for Vulkan på Linux og Windows. Apple Silicon kan nytte innebygd Metal utan kopiering. Dersom berre ein programvarebasert grafikkadapter er tilgjengeleg, vel automatisk modus SIMD på CPU-en. Både skanning og spørjingar kan lese frå filer eller standard innstraum.
 
-[Om utgåva · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Om utgåva · v0.2.0](release-v0.2.0.md) · [Om utgåva · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

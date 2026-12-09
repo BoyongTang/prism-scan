@@ -1,18 +1,18 @@
 # prism-scan · 日本語
 
-[言語一覧](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[言語一覧](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan は NDJSON のレコードを元の順序のまま抽出し、数値フィールドを集計します。レコードの境界を判定するときに引用符とエスケープを追跡するため、文字列の途中に改行が混入したログもスキャンできます。
 
 ## インストール
 
-macOS（Apple Silicon）用と Linux（x86_64）用の tar.gz アーカイブを配布しています。ダウンロードしたアーカイブの SHA-256 を `SHA256SUMS` と照合してください。ソースからビルドする場合は、Rust 1.80 以降と対象プラットフォーム用のリンカーが必要です。
+お使いの OS と CPU に合うアーカイブを選び、展開前に SHA-256 の値を `SHA256SUMS` と照合してください。ソースからビルドするには、Rust 1.80 以降と、その環境向けの C ツールチェーンが必要です。
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [SHA-256 チェックサム](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [SHA-256 チェックサム](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang ja --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang ja --help
 ```
 
 ## 使い方
@@ -22,8 +22,9 @@ prism-cli --lang ja --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang ja scan "$input" --verify-oracle --stats
-prism-cli --lang ja query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang ja scan "$input" --verify-oracle --stats
+prism --lang ja query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang ja query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 v0.1.0 では、CPU と macOS のネイティブ Metal に加え、WGSL シェーダーと転送用のダブルバッファを使う GPU バックエンドが利用できます。Linux と Windows では Vulkan を使用します。ソフトウェアの Vulkan アダプターしかない環境では、`auto` は CPU の SIMD を選択します。ファイルと標準入力の両方に対応しています。
 
-[v0.1.0 の主な変更点 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[v0.2.0 の主な変更点](release-v0.2.0.md) · [v0.1.0 の主な変更点](release-v0.1.0.md) · [MIT](../../LICENSE)

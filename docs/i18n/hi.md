@@ -1,18 +1,18 @@
 # prism-scan · हिन्दी
 
-[सभी भाषाएँ](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[सभी भाषाएँ](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan, NDJSON लॉग में रिकॉर्ड की सीमाएँ पहचानता है, चुने हुए रिकॉर्ड उनके मूल क्रम में लिखता है और संख्यात्मक फ़ील्ड के आँकड़े निकालता है। उद्धरण चिह्नों के भीतर आने वाली नई पंक्ति उसी रिकॉर्ड का हिस्सा रहती है।
 
 ## इंस्टॉल करें
 
-रिलीज़ से अपने प्लेटफ़ॉर्म का tar.gz आर्काइव डाउनलोड करें। Apple Silicon वाले Mac के लिए macOS संस्करण और x86_64 के लिए Linux संस्करण उपलब्ध है। आर्काइव खोलने से पहले उसके SHA-256 हैश का मिलान `SHA256SUMS` से करें। स्रोत से बनाने के लिए Rust 1.80 या उसके बाद के संस्करण की ज़रूरत है।
+अपने ऑपरेटिंग सिस्टम और प्रोसेसर के लिए नीचे दिया गया आर्काइव चुनें। आर्काइव खोलने से पहले उसके SHA-256 हैश का मिलान `SHA256SUMS` में दर्ज मान से करें। स्रोत से बिल्ड करने के लिए Rust 1.80 या उसके बाद का संस्करण और अपने प्लेटफ़ॉर्म की C टूलचेन चाहिए।
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [SHA-256 चेकसम](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [SHA-256 चेकसम](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang hi --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang hi --help
 ```
 
 ## स्कैन और क्वेरी
@@ -22,8 +22,9 @@ prism-cli --lang hi --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang hi scan "$input" --verify-oracle --stats
-prism-cli --lang hi query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang hi scan "$input" --verify-oracle --stats
+prism --lang hi query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang hi query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 v0.1.0 का WGSL बैकएंड दो बफ़र इस्तेमाल करता है, ताकि एक बैच GPU पर चलते समय अगला बैच भरा जा सके। Linux और Windows पर यह Vulkan का इस्तेमाल करता है। macOS पर नेटिव Metal बैकएंड भी उपलब्ध है। अगर सिर्फ़ CPU पर चलने वाला सॉफ़्टवेयर अडैप्टर मिले, तो `auto` मोड SIMD चुनता है। इनपुट फ़ाइल या stdin से पढ़ा जा सकता है।
 
-[v0.1.0 में नया · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[v0.2.0 में नया](release-v0.2.0.md) · [v0.1.0 में नया](release-v0.1.0.md) · [MIT](../../LICENSE)

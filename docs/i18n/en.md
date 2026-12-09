@@ -1,18 +1,18 @@
 # prism-scan · English
 
-[All languages](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[All languages](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filters newline-delimited JSON (NDJSON) and computes aggregates while preserving input order. Its scanner tracks quoted strings across chunks, so a newline inside a string does not start a new record.
 
 ## Installation
 
-Download the archive for Apple Silicon macOS or x86_64 Linux and verify it against SHA256SUMS. To build from source, use Rust 1.80 or later with a native linker.
+Choose the archive for your operating system and processor. Before extracting it, compare its SHA-256 digest with the entry in `SHA256SUMS`. Building from source requires Rust 1.80 or later and a native C toolchain.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Checksums](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Checksums](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang en --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang en --help
 ```
 
 ## Scan and query
@@ -22,8 +22,9 @@ The commands below generate valid NDJSON, verify the scanner against its indepen
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang en scan "$input" --verify-oracle --stats
-prism-cli --lang en query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang en scan "$input" --verify-oracle --stats
+prism --lang en query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang en query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ The table uses a 1 GiB input on an Apple M5 Pro with 48 GiB of unified memory an
 
 v0.1.0 adds a double-buffered WGSL compute backend for Vulkan on Linux and Windows. Apple Silicon can use native zero-copy Metal or the same WGSL shader through wgpu-Metal. Auto falls back to CPU SIMD when only a software adapter is available. Scan and query accept mapped files and stdin.
 
-[Release notes · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Release notes · v0.2.0](release-v0.2.0.md) · [Release notes · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

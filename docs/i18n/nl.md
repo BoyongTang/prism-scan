@@ -1,18 +1,18 @@
 # prism-scan · Nederlands
 
-[Alle talen](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Alle talen](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filtert NDJSON en berekent aggregaten met behoud van de oorspronkelijke volgorde. De scanner houdt aanhalingstekens over blokgrenzen heen bij, ook bij regeleinden in een tekenreeks.
 
 ## Installatie
 
-Download het archief voor macOS op Apple Silicon of voor x86_64 Linux en controleer de hash met SHA256SUMS. Voor compilatie vanuit de broncode zijn Rust 1.80 of hoger en een linker nodig.
+Kies het archief voor je besturingssysteem en processorarchitectuur. Vergelijk vóór het uitpakken de SHA-256-hash met de waarde in `SHA256SUMS`. Om vanuit de broncode te bouwen, heb je Rust 1.80 of hoger en C-bouwgereedschap voor je platform nodig.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Controlesommen](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Controlesommen](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang nl --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang nl --help
 ```
 
 ## Scannen en zoeken
@@ -22,8 +22,9 @@ De opdrachten hieronder genereren geldige NDJSON, vergelijken de scanner met een
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang nl scan "$input" --verify-oracle --stats
-prism-cli --lang nl query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang nl scan "$input" --verify-oracle --stats
+prism --lang nl query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang nl query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ De metingen zijn uitgevoerd op 1 GiB aan gegevens op een Apple M5 Pro met 48 GiB
 
 Versie 0.1.0 voegt een dubbel gebufferde WGSL-backend toe voor Vulkan op Linux en Windows. Apple Silicon ondersteunt native zero-copy Metal. Als alleen een softwareadapter beschikbaar is, kiest de automatische modus CPU-SIMD. Scannen en zoeken werken met bestanden en standaardinvoer.
 
-[Versie-informatie · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Versie-informatie · v0.2.0](release-v0.2.0.md) · [Versie-informatie · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

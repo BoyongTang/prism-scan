@@ -1,18 +1,18 @@
 # prism-scan · עברית
 
-[כל השפות](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[כל השפות](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan מזהה את הגבולות בין רשומות ביומני NDJSON, כותב את הרשומות שעברו את הסינון בסדר שבו הופיעו בקלט ומחשב נתונים סטטיסטיים לשדות מספריים. מעבר שורה בתוך מחרוזת המוקפת במירכאות נשאר חלק מאותה רשומה.
 
 ## התקנה
 
-בדף הגרסה אפשר להוריד ארכיון tar.gz עבור macOS במחשבי Apple Silicon או עבור Linux בארכיטקטורת x86_64. לפני החילוץ יש לוודא שערך ה־SHA-256 של הארכיון תואם לערך שבקובץ `SHA256SUMS`. לבנייה מקוד המקור נדרשת גרסה 1.80 ומעלה של Rust.
+בחרו את הארכיון המתאים למערכת ההפעלה ולארכיטקטורת המעבד שלכם. לפני החילוץ השוו את ערך ה־SHA-256 לערך המופיע בקובץ `SHA256SUMS`. לבנייה מקוד המקור דרושים Rust בגרסה 1.80 ומעלה וכלי הידור ל־C עבור הפלטפורמה שלכם.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [סכומי ביקורת SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [סכומי ביקורת SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang he --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang he --help
 ```
 
 ## סריקה ושאילתות
@@ -22,8 +22,9 @@ prism-cli --lang he --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang he scan "$input" --verify-oracle --stats
-prism-cli --lang he query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang he scan "$input" --verify-oracle --stats
+prism --lang he query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang he query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 מנוע WGSL בגרסה v0.1.0 משתמש בשני חוצצים, כך שאפשר לטעון מקבץ נתונים אחד בזמן שהמעבד הגרפי מעבד את המקבץ הקודם. ב־Linux וב־Windows המנוע משתמש ב־Vulkan. ב־macOS זמין גם מנוע Metal מובנה. כאשר זמין רק מתאם תוכנה הפועל על המעבד המרכזי, מצב `auto` בוחר ב־SIMD. אפשר לקרוא קלט מקובץ או מהקלט התקני (stdin).
 
-[מה חדש בגרסה v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[מה חדש בגרסה v0.2.0](release-v0.2.0.md) · [מה חדש בגרסה v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

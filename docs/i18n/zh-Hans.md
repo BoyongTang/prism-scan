@@ -1,18 +1,18 @@
 # prism-scan · 简体中文
 
-[全部语言](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[全部语言](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan 按输入顺序筛选 NDJSON 日志并计算聚合。扫描器跨块跟踪引号，即使字符串中出现裸换行，也能识别下一条记录的起点。
 
 ## 安装
 
-从正式版下载适用于 Apple Silicon macOS 或 x86_64 Linux 的压缩包，解压前用 SHA256SUMS 校验。源码安装需要 Rust 1.80 或更新版本与目标平台的链接器。
+选择适合操作系统和处理器架构的压缩包，解压前将其 SHA-256 与 `SHA256SUMS` 中的值核对。从源码构建需要 Rust 1.80 或更新版本，以及本机的 C 编译工具链。
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [校验和](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [校验和](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang zh-Hans --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang zh-Hans --help
 ```
 
 ## 扫描与查询
@@ -22,8 +22,9 @@ prism-cli --lang zh-Hans --help
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang zh-Hans scan "$input" --verify-oracle --stats
-prism-cli --lang zh-Hans query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang zh-Hans scan "$input" --verify-oracle --stats
+prism --lang zh-Hans query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang zh-Hans query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ rm "$input"
 
 v0.1.0 新增双缓冲 WGSL 计算后端，Linux 和 Windows 可通过 Vulkan 运行。在 Apple Silicon 上可选原生零拷贝 Metal，也可通过 wgpu-Metal 运行同一份 WGSL。auto 在仅有软件适配器时使用 CPU SIMD。scan 和 query 均支持文件或标准输入。
 
-[版本说明 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[版本说明 · v0.2.0](release-v0.2.0.md) · [版本说明 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

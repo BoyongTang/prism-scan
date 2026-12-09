@@ -1,18 +1,18 @@
 # prism-scan · Rumantsch
 
-[Tut las linguas](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Tut las linguas](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filtrescha registraziuns NDJSON en lur successiun originala e calculescha statisticas per champs numerics. Per chattar ils cunfins da las registraziuns, resguarda il program las virgulettas e las sequenzas d’escape. Uschia identifitgescha el era in midament da lingia entaifer ina chadaina da caracters.
 
 ## Installaziun
 
-Per macOS sin Apple Silicon e per Linux sin x86_64 stattan a disposiziun archivs tar.gz. Cumparegliai la summa da controlla SHA-256 da l’archiv telechargià cun la valur en la datoteca `SHA256SUMS`. Per compilar il program a partir dal code da funtauna duvrais Vus Rust 1.80 u ina versiun pli nova ed in linker per Vossa plattafurma.
+Tscherni l’archiv adattà a Voss sistem operativ ed a Voss processur. Avant che l’extrair, cumparegliai sia summa da controlla SHA-256 cun la valur en la datoteca `SHA256SUMS`. Per compilar il program a partir dal code da funtauna duvrais Vus Rust 1.80 u ina versiun pli nova ed ils utensils da cumpilaziun C per Vossa plattafurma.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Summas da controlla SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Summas da controlla SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang rm --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang rm --help
 ```
 
 ## Emprims pass
@@ -22,8 +22,9 @@ L’exempel generescha ina datoteca NDJSON valaivla, controllescha il resultat d
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang rm scan "$input" --verify-oracle --stats
-prism-cli --lang rm query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang rm scan "$input" --verify-oracle --stats
+prism --lang rm query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang rm query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ Per mintga mesiraziun è vegnì elavurà 1 GiB da datas sin in Apple M5 Pro cun 
 
 La versiun v0.1.0 agiunta a las opziuns per la CPU ed al sustegn nativ per Metal sin macOS in’implementaziun per la GPU cun WGSL e dus buffers che vegnan duvrads alternantamain per transferir datas. Sin Linux e Windows utilisescha ella Vulkan. Sch’i dat mo in adattatur Vulkan realisà cun software, tscherna `auto` SIMD sin la CPU. Las datas pon vegnir legidas d’ina datoteca u da l’entrada da standard.
 
-[Novaziuns en la versiun v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Novaziuns en la versiun v0.2.0](release-v0.2.0.md) · [Novaziuns en la versiun v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

@@ -1,18 +1,18 @@
 # prism-scan · Eesti
 
-[Kõik keeled](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Kõik keeled](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 prism-scan filtreerib NDJSON-kirjeid nende algses järjekorras ja arvutab arvuliste väljade statistikat. Kirjete piiride määramisel arvestab skanner jutumärke ja paojadasid, nii et see tunneb ära ka sõnesisese reavahetuse.
 
 ## Paigaldamine
 
-Väljalase sisaldab tar.gz-arhiive Apple Siliconiga macOS-i ja x86_64-arhitektuuriga Linuxi jaoks. Võrdle allalaaditud arhiivi kontrollsummat failis `SHA256SUMS` toodud väärtusega. Lähtekoodist ehitamiseks on vaja Rusti versiooni 1.80 või uuemat ning sihtplatvormile sobivat linkurit.
+Vali oma operatsioonisüsteemile ja protsessori arhitektuurile sobiv arhiiv. Enne lahtipakkimist võrdle selle SHA-256 kontrollsummat failis `SHA256SUMS` toodud väärtusega. Lähtekoodist ehitamiseks on vaja Rusti versiooni 1.80 või uuemat ning platvormile sobivaid C kompileerimise tööriistu.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [SHA-256 kontrollsummad](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [SHA-256 kontrollsummad](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang et --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang et --help
 ```
 
 ## Esimesed sammud
@@ -22,8 +22,9 @@ Näide loob korrektse NDJSON-faili, kontrollib skannimise tulemust skalaarse võ
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang et scan "$input" --verify-oracle --stats
-prism-cli --lang et query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang et scan "$input" --verify-oracle --stats
+prism --lang et query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang et query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ Igal mõõtmisel töödeldi 1 GiB andmeid Apple M5 Pro kiibil, millel oli 48 GiB
 
 Versioon v0.1.0 lisab CPU-l töötavate lahenduste ja macOS-i Metal-toe kõrvale GPU-teostuse, mis kasutab WGSL-i ja kaht vaheldumisi täidetavat edastuspuhvrit. Linuxis ja Windowsis kasutatakse selleks Vulkanit. Kui saadaval on ainult tarkvaraline Vulkani adapter, valib `auto` CPU SIMD-käsud. Andmeid saab lugeda nii failist kui ka standardsisendist.
 
-[Muudatused versioonis v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Muudatused versioonis v0.2.0](release-v0.2.0.md) · [Muudatused versioonis v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)

@@ -1,18 +1,18 @@
 # prism-scan · Te reo Māori
 
-[Ngā reo katoa](README.md) · [v0.1.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.1.0)
+[Ngā reo katoa](README.md) · [v0.2.0](https://github.com/BoyongTang/prism-scan/releases/tag/v0.2.0)
 
 Ka tautuhi a prism-scan i ngā rohe o ia tāurunga i roto i ngā rangitaki NDJSON. Ka tuhia ngā tāurunga e tutuki ana i te tātari ki tō rātou raupapa taketake, ā, ka tatauria ngā tatauranga mō ngā āpure tau. Ki te tīmata he rārangi hou i roto i te kuputuhi kua karapotia e ngā tohu whakahua, he wāhanga tonu tērā nō taua tāurunga.
 
 ## Te tāuta
 
-Tīkina te kōnae tar.gz i te whārangi tuku mō tō pūnaha, arā, ko macOS i te Apple Silicon, ko Linux x86_64 rānei. I mua i te wetewete, whakaūngia e ōrite ana te uara SHA-256 o te kōnae ki tōna uara i `SHA256SUMS`. Ki te hanga mai i te waehere pūtake, me whakamahi te Rust 1.80, tētahi putanga hou ake rānei.
+Tīpakohia te kōnae kōpeke e tika ana mō tō pūnaha whakahaere me tō pūtukatuka. I mua i te wetewete, whakatauritea te uara SHA-256 ki te uara kei te kōnae `SHA256SUMS`. Hei hanga mai i te waehere pūtake, me whakamahi te Rust 1.80, tētahi putanga hou ake rānei, me ngā taputapu whakahiato C mō tō pūnaha.
 
-[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/prism-cli-x86_64-unknown-linux-gnu.tar.gz) · [Ngā uara manatoko SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.1.0/SHA256SUMS)
+[macOS · Apple Silicon](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-apple-darwin.tar.gz) · [Linux · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-unknown-linux-gnu.tar.gz) · [Linux · ARM64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-aarch64-unknown-linux-gnu.tar.gz) · [Windows · x86_64](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/prism-x86_64-pc-windows-msvc.zip) · [Ngā uara manatoko SHA-256](https://github.com/BoyongTang/prism-scan/releases/download/v0.2.0/SHA256SUMS)
 
 ```sh
-cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.1.0 prism-cli
-prism-cli --lang mi --help
+cargo install --locked --git https://github.com/BoyongTang/prism-scan.git --tag v0.2.0 prism-cli
+prism --lang mi --help
 ```
 
 ## Te matawai me te uiui
@@ -22,8 +22,9 @@ Ka waihanga ngā tono i raro nei i tētahi kōnae NDJSON e whai ana i te whakata
 ```sh
 input=$(mktemp)
 printf '%s\n' '{"status":200,"latency_ms":8}' '{"status":503,"latency_ms":42}' > "$input"
-prism-cli --lang mi scan "$input" --verify-oracle --stats
-prism-cli --lang mi query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang mi scan "$input" --verify-oracle --stats
+prism --lang mi query '.status >= 500 | stats(.latency_ms)' - < "$input"
+prism --lang mi query '.status >= 500 | select(.status, .latency_ms)' "$input" --limit 1
 rm "$input"
 ```
 
@@ -46,4 +47,4 @@ I inea ngā hua o te ripanga ki tētahi Apple M5 Pro, 48 GiB tōna pūmahara, 16
 
 E rua ngā pūreirei o te pūkaha WGSL i te putanga v0.1.0. Ka taea te uta i tētahi huinga raraunga i te wā e tukatuka ana te GPU i te huinga o mua. Ka whakamahia te Vulkan i Linux me Windows. He pūkaha Metal taketake hoki kei macOS. Mēnā ko te pūurutau pūmanawa e rere ana i te CPU anake te mea e wātea ana, ka kōwhiri te aratau `auto` i te SIMD. Ka taea te pānui mai i tētahi kōnae, mai rānei i te tāuru paerewa (stdin).
 
-[Ngā mea hou o v0.1.0 · v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
+[Ngā mea hou o v0.2.0](release-v0.2.0.md) · [Ngā mea hou o v0.1.0](release-v0.1.0.md) · [MIT](../../LICENSE)
