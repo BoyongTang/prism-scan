@@ -1,6 +1,6 @@
 # Query and native Metal improvements
 
-Measured on 2026-12-09 on an Apple M5 Pro (18 CPU cores, 48 GiB unified memory), macOS 27.3, 16 KiB pages. Both executables used a release build and the same 1,073,741,824-byte file, generated with seed `0x505249534D5F5031`. The baseline was the public v0.1.0 source at `b044672`. The query comparison used the implementation in [7e43f05](https://github.com/BoyongTang/prism-scan/commit/7e43f0568884ea2e84c985237a3206b88f9f5759).
+Measured on 2026-12-09 on an Apple M5 Pro (18 CPU cores, 48 GiB unified memory), macOS 27.3, 16 KiB pages. Both executables used a release build and the same 1,073,741,824-byte file, generated with seed `0x505249534D5F5031`. The baseline was the public v0.1.0 source at `b044672`. The measured query binary came from the first implementation in PR #1 (Git revision `7e43f05`). The executable digests and individual timings are recorded below.
 
 ## File queries
 
@@ -88,4 +88,46 @@ prism-cli scan "$bench_dir/events.ndjson" --engine metal --batch-mb 256 --repeat
 prism-cli scan "$bench_dir/slashes-32" --engine metal --batch-mb 256 --repeat 7 --verify-oracle --json
 rm "$bench_dir/events.ndjson" "$bench_dir"/slashes-{8,16,32}
 rmdir "$bench_dir"
+```
+
+## Limited queries and rotated inputs
+
+Paired measurements on the same Apple M5 Pro, macOS 27.3, 16 KiB pages. The before binary came from the reviewed branch at `7274a54`; the after binary used the follow-up implementation at `9f112cb`. Each CLI ran in a fresh process. One warm-up pair preceded five measured pairs per workload, with alternating launch order. The table reports whole-process wall time, including startup, GPU preparation where applicable and collecting stdout. Result validation ran after each timed process.
+
+| Workload | Before (ms) | After (ms) | Speedup |
+| --- | ---: | ---: | ---: |
+| Limited query · mmap | 97.580 | 42.421 | 2.30× |
+| Limited query · gzip | 230.630 | 42.718 | 5.40× |
+| Limited query · Zstandard | 220.966 | 37.939 | 5.82× |
+| Absent raw literal on escaped rows | 33.620 | 17.091 | 1.97× |
+| Rotated logs · native Metal scan | 80.547 | 48.074 | 1.68× |
+| Rotated logs · native Metal query | 75.395 | 43.457 | 1.73× |
+| Rotated logs · wgpu scan | 86.817 | 43.632 | 1.99× |
+| Rotated logs · wgpu query | 95.190 | 43.576 | 2.18× |
+
+The 128 MiB fixture contains 1,048,576 rows of 128 bytes, each with an escaped Windows path. Every 8,192nd row has status 503. The query `.status >= 500 | stats(.n)` used `--limit 100 --engine simd --threads 0`. Its 100th match ends at 100 MiB of logical input. All six statistical fields were checked against the indices of those 100 rows for plain input and both compressed encodings. The raw-literal case used `exists(.n) and raw ~= "absent-marker" | count` on the full file and returned zero.
+
+The rotation test passed 16 separate 256 KiB files to one process. Each scan used `--batch-mb 1 --verify-oracle --json` and verified the path, count and oracle result for each input. Each `| count` query returned 32,768. Explicit `--engine vulkan` used wgpu’s Metal adapter on this host. These timings cover 4 MiB across all files.
+
+<details><summary>Five measured samples per binary, milliseconds</summary>
+
+| Workload | Before | After |
+| --- | --- | --- |
+| Limited query · mmap | 96.442, 97.580, 97.680, 98.690, 97.280 | 41.764, 38.883, 43.716, 42.797, 42.421 |
+| Limited query · gzip | 227.591, 232.037, 230.630, 231.242, 225.464 | 43.360, 42.718, 41.984, 42.945, 41.837 |
+| Limited query · Zstandard | 222.325, 220.966, 219.957, 224.238, 217.398 | 35.443, 38.611, 37.074, 37.939, 38.568 |
+| Absent raw literal on escaped rows | 33.587, 34.161, 33.620, 34.103, 33.321 | 16.925, 17.091, 16.797, 17.728, 17.189 |
+| Rotated logs · native Metal scan | 80.547, 81.581, 80.288, 82.496, 76.456 | 48.074, 43.981, 52.662, 47.757, 48.734 |
+| Rotated logs · native Metal query | 79.190, 74.608, 77.581, 75.395, 73.593 | 45.411, 43.457, 42.925, 42.665, 44.138 |
+| Rotated logs · wgpu scan | 86.817, 87.102, 85.686, 87.771, 85.430 | 44.525, 43.179, 43.869, 43.480, 43.632 |
+| Rotated logs · wgpu query | 94.084, 94.534, 95.190, 95.824, 96.453 | 43.647, 43.633, 43.576, 42.713, 43.091 |
+
+</details>
+
+Executable SHA-256 values were `88a41196c646c6ab72f767b45c89bdaf9b4a5a9ad71f92c471dee495935d6add` (before) and `6a3b03f850b999a3ed04f02f9a45aa930359572ef52bbd00b784b6c26e42a39d` (after).
+
+Build both revisions with `cargo build --locked --release -p prism-cli --bin prism`. Pass their executable paths to the script below. Python 3 and the `zstd` executable are required. Omit either GPU option to run on a host without that backend. The script creates and removes its temporary inputs.
+
+```sh
+python3 -B scripts/bench_limited_inputs.py /path/to/before/prism target/release/prism --gpu metal --gpu vulkan --rounds 5
 ```

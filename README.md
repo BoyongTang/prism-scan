@@ -13,7 +13,7 @@ cargo install --locked --path crates/prism-cli
 prism --help
 ```
 
-The source installs both `prism` and the compatible `prism-cli` command. The published v0.1.0 archives use `prism-cli`. [Downloads and SHA-256 checksums](https://github.com/BoyongTang/prism-scan/releases)
+The changes in this branch are intended for v0.2.0. The source installs both `prism` and the compatible `prism-cli` command. The published v0.1.0 archives use `prism-cli`. [Downloads and SHA-256 checksums](https://github.com/BoyongTang/prism-scan/releases)
 
 ## Prism, jq and ripgrep on 1 GiB of logs
 
@@ -46,11 +46,11 @@ prism datagen --output sample.ndjson --target-bytes 64MiB --dirty-ratio 0.15
 prism scan sample.ndjson --verify-oracle --repeat 5 --json
 ```
 
-* `--limit N` stops after N matching input records across all sources. In an aggregate it limits the population before counting or computing statistics. A limit of zero reads no records.
+* `--limit N` stops after N matching input records across all sources. In an aggregate it limits the population before counting or computing statistics. With `--limit 0`, the query returns the empty result for its output mode immediately after setup. Input paths and globs can be missing, and stdin can remain open.
 * `select(.a, .b)` (also `project`) emits one object per match. Names come from the last path component. Missing fields produce `null`; duplicate output names are rejected. Array indices are zero-based.
 * `group_by(.field) | count` emits one JSON object with `key` and `count` per group in deterministic order. Scalar keys retain their JSON type. Missing, null and container keys share the null group. Grouping requires memory proportional to the number and size of distinct keys.
 * `stats(.field)` reports the number of matches, numeric count, sum, min, max and mean. The sum uses Neumaier compensation when adding records and combining parallel results.
-* Plain-file scans use a read-only mapping. Keep the file’s contents and length stable while mapped. Streams use CPU workers. Multiple-file `scan --json` emits a report per input. Query output can be piped directly; `--stats` writes diagnostics to stderr. `--lang` selects the help and diagnostic language.
+* Plain-file scans use a read-only mapping. Keep the file’s contents and length stable while mapped. Streams use CPU workers. Limited queries on regular gzip or Zstandard files overlap decoding with evaluation; pipes use short reads so a match can return while the writer is still open. GPU devices and pipelines are shared across eligible files in one command. Multiple-file `scan --json` emits a report per input. Query output can be piped directly; `--stats` writes diagnostics to stderr. `--lang` selects the help and diagnostic language.
 
 Rust callers constructing an AST directly use `Segment::Key` and `Segment::Index` for each `FieldPath` component. Callers that parse query text can keep using `prism_query::parse`.
 
@@ -60,7 +60,7 @@ Rust callers constructing an AST directly use `Segment::Key` and `Segment::Index
 | --- | --- |
 | Map or stream | Page-aligned file chunks and ordered reduction; buffered decoding for gzip, Zstandard and stdin. |
 | Classify bytes | Scalar reference or 64-byte NEON / AVX2 masks. Native Metal reads unified memory without copying the input. WGSL uses two 32-bit words and two staging buffers for Vulkan devices. |
-| Filter and evaluate | Tile anchors discard impossible regions. A required value can reject an individual unescaped row. A shared traversal validates candidate documents and locates nested fields used by predicates and aggregates. |
+| Filter and evaluate | Tile anchors discard impossible regions. A mandatory raw-byte literal can reject any row. Decoded string literals account for JSON escape spellings. A shared traversal validates candidate documents and locates nested fields used by predicates and aggregates. |
 | Emit | Bounded windows preserve row order. Query syntax includes `and`, `or`, `not`, `exists`, `~=` and raw-byte matching; diagnostic output has its own channel. |
 
 For regular files, `auto` starts trying hardware GPUs at 64 MiB. On Apple Silicon with at least four available and requested CPU workers (including the default automatic pool), it prefers SIMD through 4 GiB. This heuristic uses the range measured on the M5 Pro. Other models can override it with `--gpu-threshold-mb`; zero always tries a hardware GPU. On Linux and Windows, `auto` falls back to SIMD when only a software Vulkan adapter is available. An explicit `--engine vulkan` also supports Mesa Lavapipe and the wgpu Metal adapter on macOS. [Routing measurements](docs/bench-p3.md)
