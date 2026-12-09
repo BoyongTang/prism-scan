@@ -14,6 +14,7 @@ pub(super) enum Input {
     Stream {
         reader: Box<dyn Read + Send>,
         source: &'static str,
+        regular_file: bool,
     },
 }
 
@@ -38,7 +39,7 @@ impl Compression {
         }
     }
 
-    fn decode(self, reader: impl Read + Send + 'static) -> io::Result<Input> {
+    fn decode(self, reader: impl Read + Send + 'static, regular_file: bool) -> io::Result<Input> {
         let buffered = BufReader::with_capacity(64 * 1024, reader);
         let (source, reader): (_, Box<dyn Read + Send>) = match self {
             Self::Gzip => (
@@ -47,7 +48,11 @@ impl Compression {
             ),
             Self::Zstd => ("zstd", Box::new(zstd::Decoder::with_buffer(buffered)?)),
         };
-        Ok(Input::Stream { reader, source })
+        Ok(Input::Stream {
+            reader,
+            source,
+            regular_file,
+        })
     }
 }
 
@@ -86,15 +91,16 @@ impl Input {
             return Ok(Self::stream(io::stdin(), "stdin")?);
         }
         let mut file = File::open(path)?;
+        let regular_file = file.metadata()?.is_file();
         if let Some(codec) = Compression::extension(path) {
-            return Ok(codec.decode(file)?);
+            return Ok(codec.decode(file, regular_file)?);
         }
-        if !file.metadata()?.is_file() {
+        if !regular_file {
             return Ok(Self::stream(file, "stream")?);
         }
         let (codec, prefix) = sniff(&mut file)?;
         if let Some(codec) = codec {
-            return Ok(codec.decode(Cursor::new(prefix).chain(file))?);
+            return Ok(codec.decode(Cursor::new(prefix).chain(file), true)?);
         }
         let mmap = MmapFile::from_file(&file)?;
         mmap.advise_sequential();
@@ -105,10 +111,11 @@ impl Input {
         let (codec, prefix) = sniff(&mut reader)?;
         let reader = Cursor::new(prefix).chain(reader);
         match codec {
-            Some(codec) => codec.decode(reader),
+            Some(codec) => codec.decode(reader, false),
             None => Ok(Self::Stream {
                 reader: Box::new(reader),
                 source,
+                regular_file: false,
             }),
         }
     }

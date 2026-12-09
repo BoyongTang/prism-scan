@@ -228,23 +228,29 @@ fn double_buffers() -> (ReaderQueue, ConsumerQueue) {
 }
 
 impl ReaderQueue {
-    fn fill(self, mut input: impl Read) {
+    fn fill(self, mut input: impl Read, mut target: usize) {
         while let Ok(mut buf) = self.recycle.recv() {
             let mut len = 0;
-            while len < buf.len() {
-                match input.read(&mut buf[len..]) {
+            while len < target {
+                match input.read(&mut buf[len..target]) {
                     Ok(0) => break,
                     Ok(n) => len += n,
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     Err(e) => {
+                        // Deliver decoded bytes before the error. A matching record
+                        // in that prefix can satisfy --limit before a damaged frame.
+                        if len != 0 && self.ready.send(Ok((buf, len))).is_err() {
+                            return;
+                        }
                         let _ = self.ready.send(Err(e));
                         return;
                     }
                 }
             }
-            if len == 0 || self.ready.send(Ok((buf, len))).is_err() || len < WINDOW_BYTES {
+            if len == 0 || self.ready.send(Ok((buf, len))).is_err() || len < target {
                 break;
             }
+            target = (target * 2).min(WINDOW_BYTES);
         }
     }
 }
@@ -252,27 +258,42 @@ impl ReaderQueue {
 impl ConsumerQueue {
     fn drain(
         self,
-        mut consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
+        mut consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
     ) -> Result<(), PrismError> {
         for result in self.filled {
             let (buf, len) = result?;
-            consume(&buf[..len])?;
+            if !consume(&buf[..len])? {
+                break;
+            }
             let _ = self.release.send(buf);
         }
         Ok(())
     }
 }
 
+// Dropping the queues cancels even a producer blocked on a full result channel.
+// Join the finite reader so successive files never accumulate decoding threads.
+fn buffered_windows(
+    input: impl Read + Send,
+    first_window: usize,
+    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
+) -> Result<(), PrismError> {
+    let (reader, consumer) = double_buffers();
+    std::thread::scope(|scope| {
+        scope.spawn(move || reader.fill(input, first_window));
+        consumer.drain(consume)
+    })
+}
+
 /// Fill two reusable buffers. Returning a buffer signals that all row references
 /// into it have been consumed. A borrowed reader is joined before returning.
 pub fn stream_windows(
     input: impl Read + Send,
-    consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
+    mut consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
 ) -> Result<(), PrismError> {
-    let (reader, consumer) = double_buffers();
-    std::thread::scope(|scope| {
-        scope.spawn(move || reader.fill(input));
-        consumer.drain(consume)
+    buffered_windows(input, WINDOW_BYTES, |data| {
+        consume(data)?;
+        Ok(true)
     })
 }
 
@@ -281,12 +302,12 @@ pub fn stream_windows(
 /// Drop both queues on error and let the CLI exit without waiting for that read.
 fn owned_windows(
     input: impl Read + Send + 'static,
-    consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
+    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
 ) -> Result<(), PrismError> {
     let (reader, consumer) = double_buffers();
     let handle = std::thread::Builder::new()
         .name("prism-stdin".into())
-        .spawn(move || reader.fill(input))?;
+        .spawn(move || reader.fill(input, WINDOW_BYTES))?;
     consumer.drain(consume)?;
     handle
         .join()
@@ -611,39 +632,43 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             start = base + last_end;
         }
         let query = self.query;
-        if self.limit - self.stats.matched_records < data.len() as u64 {
-            // Resolve bounded results in order: never fold matches beyond the
-            // user's limit into an aggregate, even when they share a tile.
-            for job in &jobs {
-                let left = self.limit - self.stats.matched_records;
-                if left == 0 {
-                    break;
-                }
-                job.evaluate(query, left).flush(job, &mut self.stats, out)?;
-            }
+        // There can be at most one completed record per byte in this window.
+        // Bound speculative work when the limit might cut a batch, and bound
+        // materialized output for projections even without a limit.
+        let width = if self.limit - self.stats.matched_records < data.len() as u64
+            || matches!(query.query.agg, Some(AggSpec::Project(_)))
+        {
+            self.pool
+                .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads)
         } else {
-            // A projection can expand a short row substantially. Drain one tile
-            // per worker before materializing the next group of projected rows.
-            let width = if matches!(query.query.agg, Some(AggSpec::Project(_))) {
-                self.pool
-                    .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads)
-            } else {
-                jobs.len().max(1)
-            };
-            for batch in jobs.chunks(width) {
-                if let [job] = batch {
-                    job.evaluate(query, u64::MAX)
-                        .flush(job, &mut self.stats, out)?;
-                    continue;
+            jobs.len().max(1)
+        };
+        'batches: for batch in jobs.chunks(width) {
+            let remaining = self.limit - self.stats.matched_records;
+            if remaining == 0 {
+                break;
+            }
+            if let [job] = batch {
+                job.evaluate(query, remaining)
+                    .flush(job, &mut self.stats, out)?;
+                continue;
+            }
+            let results: Vec<_> = in_pool(self.pool, || {
+                batch
+                    .par_iter()
+                    .map(|job| job.evaluate(query, remaining))
+                    .collect()
+            });
+            for (job, mut hits) in batch.iter().zip(results) {
+                let left = self.limit - self.stats.matched_records;
+                if hits.stats.matched_records > left {
+                    // Only the crossing tile needs its ordered prefix recomputed.
+                    // Its aggregate and buffered rows have not yet been committed.
+                    hits = job.evaluate(query, left);
                 }
-                let results: Vec<_> = in_pool(self.pool, || {
-                    batch
-                        .par_iter()
-                        .map(|j| j.evaluate(query, u64::MAX))
-                        .collect()
-                });
-                for (job, hits) in batch.iter().zip(results) {
-                    hits.flush(job, &mut self.stats, out)?;
+                hits.flush(job, &mut self.stats, out)?;
+                if self.stats.matched_records == self.limit {
+                    break 'batches;
                 }
             }
         }
@@ -817,6 +842,26 @@ impl<'q> QuerySession<'q> {
         Ok(())
     }
 
+    /// Query a finite, potentially compressed file. The producer can read ahead
+    /// while workers evaluate the preceding window. Use a short first window
+    /// for limited queries so an early hit does not require decoding 8 MiB.
+    pub fn file_stream(
+        &mut self,
+        input: impl Read + Send,
+        scalar: bool,
+        pool: Option<&ThreadPool>,
+        out: &mut impl Write,
+    ) -> Result<(), PrismError> {
+        let first_window = if self.limit.is_some() {
+            64 * 1024
+        } else {
+            WINDOW_BYTES
+        };
+        self.windows(scalar, pool, out, |consume| {
+            buffered_windows(input, first_window, consume)
+        })
+    }
+
     pub fn stream(
         &mut self,
         input: impl Read + Send,
@@ -829,7 +874,7 @@ impl<'q> QuerySession<'q> {
             if limited {
                 read_until(input, consume)
             } else {
-                stream_windows(input, |data| consume(data).map(|_| ()))
+                buffered_windows(input, WINDOW_BYTES, consume)
             }
         })
     }
@@ -845,7 +890,7 @@ impl<'q> QuerySession<'q> {
             if limited {
                 read_until(input, consume)
             } else {
-                owned_windows(input, |data| consume(data).map(|_| ()))
+                owned_windows(input, consume)
             }
         })
     }
@@ -999,6 +1044,30 @@ mod tests {
         assert_eq!(count.stats.matched_records, (TILE_BYTES / 2 - 1) as u64);
         assert!(!count.write_first);
         assert_eq!(count.runs.capacity(), 0);
+    }
+
+    #[test]
+    fn rare_limited_matches_use_multiple_workers_for_exact_evaluation() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        pool.broadcast(|_| crate::json_eval::DOCUMENTS.set(0));
+        let row = b"{\"n\":0}\n";
+        let mut data = row.repeat(WINDOW_BYTES / row.len() - 1);
+        data.extend_from_slice(b"{\"n\":1}\n");
+        let query = crate::parse(".n == 1 | count").unwrap();
+        let mut session = QuerySession::new(&query, Some(1), false);
+        let mut out = Vec::new();
+        session
+            .windows(false, Some(&pool), &mut out, |consume| {
+                consume(&data).map(|_| ())
+            })
+            .unwrap();
+        session.finish(&mut out).unwrap();
+        assert_eq!(out, b"1\n");
+        let counts = pool.broadcast(|_| crate::json_eval::DOCUMENTS.get());
+        assert!(counts.iter().filter(|&&n| n > 0).count() > 1, "{counts:?}");
     }
 
     #[test]

@@ -549,14 +549,13 @@ pub(crate) enum Selected<'a> {
 pub(crate) struct Prepared<'q> {
     pub query: &'q Query,
     paths: Paths<'q>,
-    needle: Option<memchr::memmem::Finder<'static>>,
+    needle: Option<crate::planner::RowNeedle>,
     pub projected_names: Vec<Vec<u8>>,
 }
 
 impl<'q> Prepared<'q> {
     pub fn new(query: &'q Query) -> Self {
-        let needle =
-            crate::planner::row_needle(query).map(|n| memchr::memmem::Finder::new(&n).into_owned());
+        let needle = crate::planner::row_needle(query);
         let projected_names = if let Some(AggSpec::Project(ps)) = &query.agg {
             ps.iter()
                 .map(|p| match p.last().unwrap() {
@@ -576,10 +575,12 @@ impl<'q> Prepared<'q> {
     }
 
     pub fn select<'a>(&self, line: &'a [u8], scratch: &mut Spans<'a>) -> Option<Selected<'a>> {
-        if let Some(needle) = &self.needle {
-            if needle.find(line).is_none() && memchr::memchr(b'\\', line).is_none() {
-                return None;
-            }
+        if self
+            .needle
+            .as_ref()
+            .is_some_and(|needle| !needle.admits(line))
+        {
+            return None;
         }
         select(line, self.query, &self.paths, scratch)
     }
@@ -691,7 +692,7 @@ pub(crate) fn group_key(raw: Option<&[u8]>) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 #[cfg(test)]
-thread_local! { static DOCUMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+thread_local! { pub(super) static DOCUMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 
 #[cfg(test)]
 mod allocation_tests {
@@ -746,6 +747,33 @@ mod allocation_tests {
         let malformed = br#"{"status":504,"service":"auth","events":[{"n":3}],"bad":[,]}"#;
         assert!(plan.select(malformed, &mut Spans::new()).is_none());
         assert_eq!(DOCUMENTS.get(), 2);
+    }
+
+    #[test]
+    fn raw_row_needles_on_escaped_rows_follow_boolean_requirements() {
+        let row = br#"{"k":"a\u0075th"}"#;
+        for (expr, matched, parses) in [
+            (r#"exists(.k) and raw ~= "auth""#, false, 0),
+            (r#".k ~= "auth" and raw ~= "auth""#, false, 0),
+            (r#".k ~= "auth" or raw ~= "auth""#, true, 1),
+            (r#"raw ~= "auth" or .k ~= "auth""#, true, 1),
+            (
+                r#"raw ~= "auth" or (exists(.k) and raw ~= "auth")"#,
+                false,
+                0,
+            ),
+            (r#"not (raw ~= "auth") and exists(.k)"#, true, 1),
+        ] {
+            let query = crate::parse(expr).unwrap();
+            let plan = Prepared::new(&query);
+            DOCUMENTS.set(0);
+            assert_eq!(
+                plan.select(row, &mut Spans::new()).is_some(),
+                matched,
+                "{expr}"
+            );
+            assert_eq!(DOCUMENTS.get(), parses, "{expr}");
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ use prism_hal_vulkan::VulkanEngine;
 use prism_query::executor::{QueryBackend, QuerySession, WINDOW_BYTES};
 use prism_scalar::{scan_contiguous_oracle, ScalarEngine};
 use rayon::{ThreadPool, ThreadPoolBuilder};
-use routing::AdaptiveDispatcher;
+use routing::FileBackends;
 use std::error::Error;
 use std::io::{self, BufWriter, Write};
 use std::num::NonZeroUsize;
@@ -212,22 +212,6 @@ fn batch_bytes(requested: Option<NonZeroUsize>, vulkan: bool) -> Result<usize, P
         None if vulkan => Ok(prism_hal_vulkan::DEFAULT_BATCH_BYTES),
         None => Ok(prism_hal_metal::DEFAULT_BATCH_BYTES),
     }
-}
-
-/// Both file commands use the same calibrated policy and adapter probe.
-fn select_file_backend(
-    engine: Engine,
-    bytes: usize,
-    threads: usize,
-    threshold_mib: Option<usize>,
-    batch_mib: Option<NonZeroUsize>,
-) -> Result<(Backend, &'static str), Box<dyn Error>> {
-    let dispatcher = AdaptiveDispatcher::for_file(threshold_mib, engine, threads)?;
-    Ok(
-        dispatcher.select(engine, bytes, threads, |preferred, auto| {
-            open_gpu(preferred, auto, batch_mib)
-        })?,
-    )
 }
 
 fn open_gpu(
@@ -492,14 +476,20 @@ fn require_cpu_stream(engine: Engine) -> Result<(), Box<dyn Error>> {
 }
 
 fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
+    let mut backends = FileBackends::new(
+        args.engine,
+        args.threads,
+        args.gpu_threshold_mb,
+        args.batch_mb,
+    );
     let multiple = args.path.len() > 1 || args.path.first().is_some_and(|p| input::is_pattern(p));
     for entry in input::paths(&args.path) {
         let path = entry?;
         let begin = Instant::now();
         let label = multiple.then_some(path.as_path());
         let status = match open_input(&path, args.engine)? {
-            input::Input::Mapped(mmap) => scan_mapped(args, &mmap, begin, label)?,
-            input::Input::Stream { reader, source } => {
+            input::Input::Mapped(mmap) => scan_mapped(args, &mut backends, &mmap, begin, label)?,
+            input::Input::Stream { reader, source, .. } => {
                 require_cpu_stream(args.engine)?;
                 streaming::scan(args, reader, source, label, &path)?
             }
@@ -513,6 +503,7 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
 
 fn scan_mapped(
     args: &ScanArgs,
+    backends: &mut FileBackends,
     mmap: &MmapFile,
     start: Instant,
     label: Option<&Path>,
@@ -524,13 +515,7 @@ fn scan_mapped(
         .ok_or("chunk size exceeds address space")?;
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
-    let (backend, selection_reason) = select_file_backend(
-        args.engine,
-        buf.len(),
-        args.threads,
-        args.gpu_threshold_mb,
-        args.batch_mb,
-    )?;
+    let (backend, selection_reason) = backends.select(buf.len())?;
     let batch_bytes = backend.batch_bytes(args.batch_mb)?;
     let workers = backend.host_threads(&plan)?;
     let mut panel = Panel::default();
@@ -604,7 +589,7 @@ fn scan_mapped(
         panel.records = runs[0].1.records;
         panel.mmap = Some(map_time);
         panel.geometry = "scan_plan";
-        panel.route(&backend, selection_reason, batch_bytes);
+        panel.route(backend, selection_reason, batch_bytes);
         panel.print()?;
     }
     Ok(0)
@@ -640,7 +625,14 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
         ..Panel::default()
     };
     let mut session = QuerySession::new(&query, args.limit, args.stats);
-    let multiple = args.path.len() > 1 || args.path.first().is_some_and(|p| input::is_pattern(p));
+    let mut backends = FileBackends::new(
+        args.engine,
+        args.threads,
+        args.gpu_threshold_mb,
+        args.batch_mb,
+    );
+    let multiple = !session.is_full()
+        && (args.path.len() > 1 || args.path.first().is_some_and(|p| input::is_pattern(p)));
     let mut paths = input::paths(&args.path);
     let mut opened = 0;
     while !session.is_full() {
@@ -651,21 +643,15 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
             input::Input::Mapped(file) => {
                 *panel.mmap.get_or_insert(Duration::ZERO) += begin.elapsed();
                 let len = file.as_slice().len();
-                let (selected, reason) = select_file_backend(
-                    args.engine,
-                    len,
-                    args.threads,
-                    args.gpu_threshold_mb,
-                    args.batch_mb,
-                )?;
+                let (selected, reason) = backends.select(len)?;
                 let batch = selected.batch_bytes(args.batch_mb)?;
                 panel.source = "mmap";
                 panel.geometry = "default_scan_grid";
-                panel.route(&selected, reason, batch);
+                panel.route(selected, reason, batch);
                 let tail = len % file.page_size();
                 panel.tail += tail;
                 panel.physical_chunks += (len - tail).div_ceil(DEFAULT_MACRO_CHUNK_BYTES);
-                let backend = match &selected {
+                let backend = match selected {
                     Backend::Metal(device) => QueryBackend::Metal(device),
                     Backend::Vulkan(device) => QueryBackend::Vulkan(device),
                     Backend::Cpu(_, _) if matches!(args.engine, Engine::Scalar) => {
@@ -677,7 +663,11 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
                     .mmap(&file, backend, Some(&pool), &mut out, batch)
                     .map_err(|e| i18n::FileError::new(&path, e))?;
             }
-            input::Input::Stream { reader, source } => {
+            input::Input::Stream {
+                reader,
+                source,
+                regular_file,
+            } => {
                 require_cpu_stream(args.engine)?;
                 let scalar = matches!(args.engine, Engine::Scalar);
                 panel.source = source;
@@ -688,9 +678,12 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
                     SimdEngine::detect().name()
                 };
                 panel.reason = input::stream_reason(source);
-                session
-                    .owned_stream(reader, scalar, Some(&pool), &mut out)
-                    .map_err(|e| i18n::FileError::new(&path, e))?;
+                if regular_file {
+                    session.file_stream(reader, scalar, Some(&pool), &mut out)
+                } else {
+                    session.owned_stream(reader, scalar, Some(&pool), &mut out)
+                }
+                .map_err(|e| i18n::FileError::new(&path, e))?;
             }
         }
         opened += 1;
@@ -894,7 +887,7 @@ mod tests {
 
     #[test]
     fn auto_policy_and_headless_routing() {
-        let spec = AdaptiveDispatcher::resolve(None, || false).unwrap();
+        let spec = routing::AdaptiveDispatcher::resolve(None, || false).unwrap();
         let threshold = 64 * MIB;
         for engine in [Engine::Scalar, Engine::Simd] {
             spec.select(engine, threshold, 1, |_, _| {

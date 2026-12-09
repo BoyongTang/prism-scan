@@ -1,8 +1,64 @@
 //! File routing based on available CPU workers and the native memory architecture.
-use super::{Backend, Engine, PrismError, ScalarEngine, SimdEngine, MIB};
+use super::{open_gpu, Backend, Engine, PrismError, ScalarEngine, SimdEngine, MIB};
+use std::{error::Error, num::NonZeroUsize};
 
 const SPEC_THRESHOLD: u64 = 64 << 20;
 const MULTICORE_SIMD_MAX: u64 = 4 << 30;
+
+type Selection = (Backend, &'static str);
+
+/// The command fixes the engine and batch size. Auto can take two routes as
+/// input sizes change, so keep its small-file SIMD backend separate from the
+/// probed device (or the CPU fallback if the hardware probe was unavailable).
+pub(super) struct FileBackends {
+    engine: Engine,
+    threads: usize,
+    policy: Result<AdaptiveDispatcher, &'static str>,
+    batch_mib: Option<NonZeroUsize>,
+    small_file: Option<Selection>,
+    selected: Option<Selection>,
+}
+
+impl FileBackends {
+    pub fn new(
+        engine: Engine,
+        threads: usize,
+        threshold_mib: Option<usize>,
+        batch_mib: Option<NonZeroUsize>,
+    ) -> Self {
+        Self {
+            engine,
+            threads,
+            policy: AdaptiveDispatcher::for_file(threshold_mib, engine, threads),
+            batch_mib,
+            small_file: None,
+            selected: None,
+        }
+    }
+
+    pub fn select(&mut self, bytes: usize) -> Result<(&Backend, &'static str), Box<dyn Error>> {
+        let batch = self.batch_mib;
+        self.select_with(bytes, |engine, auto| open_gpu(engine, auto, batch))
+    }
+
+    fn select_with(
+        &mut self,
+        bytes: usize,
+        open: impl FnOnce(Engine, bool) -> Result<Backend, PrismError>,
+    ) -> Result<(&Backend, &'static str), Box<dyn Error>> {
+        let policy = self.policy?;
+        let slot = if policy.small_file(self.engine, bytes) {
+            &mut self.small_file
+        } else {
+            &mut self.selected
+        };
+        let (backend, reason) = match slot {
+            Some(selection) => selection,
+            None => slot.insert(policy.select(self.engine, bytes, self.threads, open)?),
+        };
+        Ok((backend, *reason))
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct AdaptiveDispatcher {
@@ -56,6 +112,10 @@ impl AdaptiveDispatcher {
         })
     }
 
+    fn small_file(&self, engine: Engine, bytes: usize) -> bool {
+        matches!(engine, Engine::Auto) && (bytes as u64) < self.bytes
+    }
+
     pub(super) fn select(
         self,
         engine: Engine,
@@ -72,7 +132,7 @@ impl AdaptiveDispatcher {
             Engine::Simd => Ok((simd(), "explicit SIMD request")),
             Engine::Metal => Ok((open_gpu(engine, false)?, "explicit Metal request")),
             Engine::Vulkan => Ok((open_gpu(engine, false)?, "explicit wgpu/WGSL request")),
-            Engine::Auto if (bytes as u64) < self.bytes => Ok((simd(), self.simd_reason)),
+            Engine::Auto if self.small_file(engine, bytes) => Ok((simd(), self.simd_reason)),
             Engine::Auto => {
                 let (preferred, reason) = if cfg!(target_os = "macos") {
                     (Engine::Metal, self.metal_reason)
@@ -104,6 +164,72 @@ fn prefer_multicore_simd(apple_silicon: bool, available: usize, requested: usize
 mod tests {
     use super::*;
     use prism_core::{ChunkKernel, PrismError};
+
+    #[test]
+    fn mapped_inputs_probe_once_and_keep_individual_routing_decisions() {
+        for engine in [Engine::Auto, Engine::Metal, Engine::Vulkan] {
+            let mut files = FileBackends::new(engine, 1, Some(1), None);
+            let mut probes = 0;
+            for (index, bytes) in [MIB - 1, MIB, MIB * 3, 0, MIB + 1].into_iter().enumerate() {
+                let (backend, _) = files
+                    .select_with(bytes, |requested, auto| {
+                        probes += 1;
+                        assert_eq!(auto, matches!(engine, Engine::Auto));
+                        if !auto {
+                            assert_eq!(requested.as_str(), engine.as_str());
+                        }
+                        // A stand-in makes the device constructor observable on CPU-only CI.
+                        Ok(Backend::cpu(Box::new(ScalarEngine), 1))
+                    })
+                    .unwrap();
+                let small = matches!(engine, Engine::Auto) && bytes < MIB;
+                let name = if small {
+                    SimdEngine::detect().name()
+                } else {
+                    ScalarEngine.name()
+                };
+                assert_eq!(backend.name(), name);
+                if index == 0 && small {
+                    assert_eq!(probes, 0);
+                }
+            }
+            assert_eq!(probes, 1);
+        }
+    }
+
+    #[test]
+    fn repeated_gpu_eligible_inputs_cache_the_auto_fallback() {
+        let mut files = FileBackends::new(Engine::Auto, 1, Some(1), None);
+        let mut probes = 0;
+        let fallback = if cfg!(target_os = "macos") {
+            "no suitable unified-memory Metal device"
+        } else {
+            "no suitable hardware Vulkan adapter"
+        };
+        for bytes in [MIB, 100, 2 * MIB] {
+            let (backend, reason) = files
+                .select_with(bytes, |engine, auto| {
+                    assert!(auto);
+                    probes += 1;
+                    Err(match engine {
+                        Engine::Metal => PrismError::MetalUnavailable,
+                        Engine::Vulkan => PrismError::VulkanUnavailable,
+                        _ => unreachable!("CPU route must skip the adapter probe"),
+                    })
+                })
+                .unwrap();
+            assert_eq!(backend.name(), SimdEngine::detect().name());
+            assert_eq!(
+                reason,
+                if bytes < MIB {
+                    "input below explicit GPU threshold"
+                } else {
+                    fallback
+                }
+            );
+        }
+        assert_eq!(probes, 1);
+    }
 
     #[test]
     fn multicore_policy_respects_available_and_requested_workers() {

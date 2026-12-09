@@ -157,20 +157,24 @@ fn detect_compression_by_magic_and_propagate_damaged_input() {
         .unwrap()
         .status
         .success());
-    assert_eq!(
-        ok(cli()
+}
+
+#[test]
+fn zero_limit_accepts_missing_inputs_while_a_positive_limit_opens_them() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["missing.ndjson", "absent*.ndjson"] {
+        let path = dir.path().join(name);
+        let empty = ok(cli()
             .args(["query", "| count", "--limit", "0", "--stats"])
-            .arg(dir.path().join("absent*.ndjson")))
-        .stdout,
-        b"0\n"
-    );
-    assert!(!cli()
-        .args(["query", "| count"])
-        .arg(dir.path().join("absent*.ndjson"))
-        .output()
-        .unwrap()
-        .status
-        .success());
+            .arg(&path));
+        assert_eq!(empty.stdout, b"0\n");
+        let positive = cli()
+            .args(["query", "| count", "--limit", "1"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(!positive.status.success());
+    }
 }
 
 #[test]
@@ -232,4 +236,82 @@ fn windows_glob_accepts_rotated_extension_case_and_escapes_separators() {
     assert!(text.starts_with("{\"path\":"), "{text}");
     assert!(text.contains(r#"\\Service.NDJSON""#), "{text}");
     assert!(text.contains("\"records\":1,"), "{text}");
+}
+
+#[test]
+fn compressed_file_delivers_complete_rows_before_a_later_frame_error() {
+    let dir = tempfile::tempdir().unwrap();
+    // Use both an explicit suffix and magic-only detection.
+    for (name, encode) in [
+        ("rotated.gz", gzip as fn(&[u8]) -> Vec<u8>),
+        ("rotation", zstd),
+    ] {
+        let file = dir.path().join(name);
+        let mut trailing = encode(b"{\"n\":2}\n");
+        trailing.truncate(trailing.len() / 2);
+        fs::write(&file, [encode(b"{\"n\":1}\n"), trailing].concat()).unwrap();
+        assert_eq!(
+            ok(cli()
+                .args(["query", ".n == 1 | count", "--limit", "1"])
+                .arg(&file))
+            .stdout,
+            b"1\n"
+        );
+        let failed = cli()
+            .args(["query", ".n == 9 | count", "--limit", "1"])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(!failed.status.success() && failed.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&failed.stderr).contains(name));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn limited_query_on_a_compressed_fifo_returns_with_the_writer_open() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, data) in [
+        ("rotation.gz", gzip(b"{}\n")),
+        ("rotation.zst", zstd(b"{}\n")),
+        ("no-extension", gzip(b"{}\n")),
+    ] {
+        let path = dir.path().join(name);
+        assert!(Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        // Keeping both ends locally open avoids blocking the test harness
+        // during open even if the child fails before it reaches the FIFO.
+        let mut writer = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        let mut child = cli()
+            .args(["query", "| count", "--limit", "1", "--threads", "1"])
+            .arg(&path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer.write_all(&data).unwrap();
+        let start = Instant::now();
+        while child.try_wait().unwrap().is_none() && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let ended = child.try_wait().unwrap().is_some();
+        if !ended {
+            child.kill().unwrap();
+        }
+        drop(writer);
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            ended && result.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(result.stdout, b"1\n");
+    }
 }

@@ -2,6 +2,65 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 #[test]
+fn gpu_scan_and_query_reuse_devices_across_distinct_mappings() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [dir.path().join("first"), dir.path().join("second")];
+    for (i, file) in files.iter().enumerate() {
+        // Several complete GPU tiles and different unterminated EOF records.
+        let mut data = format!("{{\"n\":{i}}}\n").repeat(5000);
+        data.push_str(&format!("{{\"n\":{}}}", i + 3));
+        std::fs::write(file, data).unwrap();
+    }
+
+    for engine in ["metal", "vulkan"] {
+        if engine == "metal" && !cfg!(target_os = "macos") {
+            continue;
+        }
+        let run = |args: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_prism"))
+                .env("PRISM_LANG", "en")
+                .args(args)
+                .args(["--engine", engine, "--batch-mb", "1"])
+                .args(&files)
+                .output()
+                .unwrap()
+        };
+        let scan = run(&["scan", "--verify-oracle", "--json"]);
+        let (required, unavailable) = if engine == "metal" {
+            (
+                "PRISM_REQUIRE_METAL",
+                "no suitable unified-memory Metal device",
+            )
+        } else {
+            ("PRISM_REQUIRE_WGPU", "no suitable wgpu compute adapter")
+        };
+        let err = String::from_utf8_lossy(&scan.stderr);
+        if !scan.status.success()
+            && err.contains(unavailable)
+            && std::env::var(required).as_deref() != Ok("1")
+        {
+            continue;
+        }
+        assert!(scan.status.success(), "{err}");
+        let json = std::str::from_utf8(&scan.stdout).unwrap();
+        assert_eq!(json.lines().count(), 2);
+        for line in json.lines() {
+            assert!(
+                line.contains(r#""oracle_verified":true"#) && line.contains(r#""records":5001,"#),
+                "{line}"
+            );
+        }
+        let filtered = run(&["query", ".n >= 3"]);
+        assert!(
+            filtered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&filtered.stderr)
+        );
+        assert_eq!(filtered.stdout, b"{\"n\":3}\n{\"n\":4}");
+    }
+}
+
+#[test]
 fn query_diagnostics_count_all_logical_records_and_leave_rows_on_stdout() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_prism-cli"))
         .env("PRISM_LANG", "en")
