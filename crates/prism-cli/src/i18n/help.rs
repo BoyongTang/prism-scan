@@ -36,6 +36,9 @@ fn argument(locale: Locale, arg: &Arg, out: &mut impl Write) -> io::Result<()> {
             syntax.push_str(&format!("<{value}>"));
         }
     }
+    if arg.get_num_args().is_some_and(|n| n.max_values() > 1) {
+        syntax.push_str("...");
+    }
     let mut details = String::new();
     if arg.get_action().takes_values() {
         if let Some(default) = arg.get_default_values().first() {
@@ -65,14 +68,14 @@ pub(super) fn print(locale: Locale, err: &Error, out: &mut impl Write) -> io::Re
     let usage = original
         .lines()
         .find_map(|line| line.strip_prefix("Usage: "))
-        .unwrap_or("prism-cli");
+        .unwrap_or("prism");
     let subname = usage.split_whitespace().nth(1);
     let cmd = subname
         .and_then(|s| root.find_subcommand(s))
         .unwrap_or(&root);
     let key = match cmd.get_name() {
         "help" => "help_command",
-        "prism-cli" => "app",
+        "prism-cli" | "prism" => "app",
         name => name,
     };
     let localized_usage = if locale.english() {

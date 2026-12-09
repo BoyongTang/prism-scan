@@ -13,13 +13,13 @@ help_command	Zobrazit nápovědu k příkazu
 version	Zobrazit verzi
 lang	Jazyk nápovědy a diagnostiky
 languages	Podporované jazyky
-path	Vstupní soubor. Pro stdin použijte - nebo cestu vynechte.
+path	Vstupní cesty v pořadí (.gz a .zst). Pro standardní vstup použijte - nebo cesty vynechte.
 query_expr	Výraz pro filtrování nebo agregaci záznamů
 output	Cílový soubor NDJSON
 target_bytes	Velikost výstupu v bajtech nebo binárních jednotkách, např. 64K, 4MiB či 1GiB
 seed	Desítkové nebo šestnáctkové semínko SplitMix64
 dirty_ratio	Pravděpodobnost neescapovaného LF v řetězci v uvozovkách
-gpu_threshold	Nejmenší soubor pro použití hardwarového GPU v MiB (0 zkusí vždy). Výchozí hodnota je 64 MiB. Apple M5 Pro používá do 4 GiB SIMD.
+gpu_threshold	Minimální velikost souboru pro GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Cílová velikost fyzického bloku v MiB
 engine	Výpočetní backend. auto pro stdin používá CPU SIMD a pro soubory vybírá podle velikosti.
 batch_mb	Limit dávky GPU v MiB (výchozí Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Zadejte nezáporné celé číslo s volitelnou binární příponou K, 
 bad_seed	Zadejte 64bitové desítkové nebo šestnáctkové celé číslo bez znaménka.
 bad_ratio	Zadejte konečnou pravděpodobnost od 0 do 1.
 bad_integer	Zadejte nezáporné celé číslo v povoleném rozsahu.
-stdin_gpu	GPU potřebuje mapovaný soubor. Pro stdin použijte auto nebo simd.
+stdin_gpu	GPU vyžaduje mapovaný soubor. Pro proud použijte auto nebo simd.
 invalid_page	Neplatná velikost systémové stránky
 invalid_chunk	Neplatná velikost bloku pro požadovanou mřížku
 size_overflow	Velikost přesahuje podporovaný adresní prostor
@@ -57,7 +57,6 @@ allocation	Přidělení paměti selhalo
 operation_failed	Operace selhala
 query_error	Chyba dotazu ve sloupci {column}: {detail}
 query_empty	Prázdný dotaz
-query_agg	Očekává se count nebo stats(.path)
 query_trailing	Neočekávaný vstup na konci
 query_complex	Překročen limit složitosti dotazu
 query_op	Očekává se operátor porovnání
@@ -83,7 +82,6 @@ route_simd	Výslovně zvoleno SIMD
 route_metal	Výslovně zvolen Metal
 route_wgpu	Výslovně zvoleno wgpu/WGSL
 route_small	Vstup pod prahem GPU
-route_m5	Apple M5 Pro používá v měřeném rozsahu do 4 GiB SIMD
 route_large	Práh GPU dosažen, hardware vyhovuje
 route_cpu	Vhodný hardwarový GPU chybí, používá se CPU SIMD
 route_stdin	Zpracování proudu stdin ve vláknech CPU
@@ -129,3 +127,7 @@ field_threads	Požadovaná vlákna CPU
 field_repeat	Měřené průchody
 field_batch	Limit dávky GPU (MiB)
 positive_integer	Zadejte kladné celé číslo.
+limit	Zastaví po N shodách celkem ze všech vstupů před agregací.
+route_stream	CPU zpracovává dekomprimovaný proud
+route_multi	Výběr backendu pro každý vstup
+projection_duplicate	Duplicitní název výstupního pole

@@ -13,13 +13,13 @@ help_command	Rodyti komandos žinyną
 version	Rodyti versiją
 lang	Žinyno ir diagnostikos kalba
 languages	Palaikomos kalbos
-path	Įvesties failas. Skaitymui iš stdin nurodykite - arba praleiskite kelią.
+path	Įvesties keliai eilės tvarka (.gz ir .zst). Standartinei įvesčiai naudokite - arba praleiskite kelius.
 query_expr	Užklausos išraiška įrašams filtruoti arba agreguoti
 output	Kuriamo NDJSON failo vieta
 target_bytes	Išvesties dydis baitais arba dvejetainiais vienetais, pvz., 64K, 4MiB ar 1GiB
 seed	SplitMix64 pradinė reikšmė dešimtainiu arba šešioliktainiu formatu
 dirty_ratio	Tiesioginio LF tikimybė eilutėje tarp kabučių
-gpu_threshold	Mažiausias failo dydis MiB, nuo kurio bandomas aparatinis GPU (0 bando visada). Numatyta 64 MiB. Apple M5 Pro iki 4 GiB naudoja SIMD.
+gpu_threshold	Mažiausias failo dydis GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Siekiamas fizinio bloko dydis MiB
 engine	Skaičiavimo posistemė. auto naudoja CPU SIMD skaitymui iš stdin, o failams parenka posistemę pagal dydį.
 batch_mb	GPU paketo riba MiB (numatyta Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Įveskite neneigiamą sveikąjį skaičių, prireikus pridėkite dvejet
 bad_seed	Naudokite 64 bitų beženklę pradinę reikšmę dešimtainiu arba šešioliktainiu formatu.
 bad_ratio	Nurodykite baigtinę tikimybę nuo 0 iki 1.
 bad_integer	Įveskite leidžiamo intervalo neneigiamą sveikąjį skaičių.
-stdin_gpu	GPU reikia su atmintimi susieto failo. Skaitymui iš stdin naudokite auto arba simd.
+stdin_gpu	GPU reikia į atmintį susieto failo. Srautams naudokite auto arba simd.
 invalid_page	Netinkamas sistemos puslapio dydis
 invalid_chunk	Netinkamas bloko dydis nurodytam tinkleliui
 size_overflow	Dydis viršija palaikomą adresų erdvę
@@ -57,7 +57,6 @@ allocation	Nepavyko skirti atminties
 operation_failed	Operacija nepavyko
 query_error	Užklausos klaida {column} stulpelyje: {detail}
 query_empty	Tuščia užklausa
-query_agg	Tikėtasi count arba stats(.path)
 query_trailing	Netikėta įvestis pabaigoje
 query_complex	Viršyta užklausos sudėtingumo riba
 query_op	Tikėtasi palyginimo operatoriaus
@@ -83,7 +82,6 @@ route_simd	Aiškiai pasirinkta SIMD
 route_metal	Aiškiai pasirinkta Metal
 route_wgpu	Aiškiai pasirinkta wgpu/WGSL
 route_small	Įvestis nesiekia GPU slenksčio
-route_m5	Apple M5 Pro išmatuotame intervale iki 4 GiB naudoja SIMD
 route_large	Pasiektas GPU slenkstis ir rasta tinkama aparatinė įranga
 route_cpu	Nėra tinkamo aparatinio GPU, naudojamas CPU SIMD
 route_stdin	stdin srautą apdoroja CPU darbinės gijos
@@ -129,3 +127,7 @@ field_threads	Prašomos CPU gijos
 field_repeat	Matuojami nuskaitymai
 field_batch	GPU paketo riba (MiB)
 positive_integer	Įveskite teigiamą sveikąjį skaičių.
+limit	Sustabdyti suradus iš viso N atitikmenų visose įvestyse prieš agregavimą.
+route_stream	CPU apdoroja išskleistą srautą
+route_multi	Variklis parenkamas kiekvienai įvesčiai
+projection_duplicate	Pasikartojantis išvesties lauko pavadinimas

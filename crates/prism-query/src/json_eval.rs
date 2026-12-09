@@ -1,9 +1,7 @@
-//! Validate the complete JSON record on first field access, then walk its
-//! borrowed spans for each requested path. Raw predicates use the original
-//! bytes directly. Each string decoder buffers at most four UTF-8 bytes.
-
-use crate::ast::{AggSpec, Expr, Literal, Number, Op, Predicate, Query};
-use std::{cell::OnceCell, cmp::Ordering};
+//! Single-pass JSON validation and extraction of borrowed field spans.
+use crate::ast::{AggSpec, Expr, FieldPath, Literal, Number, Op, Predicate, Query, Segment};
+use smallvec::SmallVec;
+use std::cmp::Ordering;
 
 struct Cursor<'a> {
     src: &'a [u8],
@@ -45,6 +43,7 @@ impl<'a> Cursor<'a> {
         if !self.eat(b'0') {
             self.digit_run()?;
         }
+        let integer_end = self.pos;
         if self.eat(b'.') {
             self.digit_run()?;
         }
@@ -55,7 +54,11 @@ impl<'a> Cursor<'a> {
             self.digit_run()?;
         }
         // The grammar alone admits overflowing exponents like 1e999.
-        number(&self.src[start..self.pos]).map(|_| ())
+        if self.pos == integer_end && self.pos - start <= 18 {
+            Some(())
+        } else {
+            number(&self.src[start..self.pos]).map(|_| ())
+        }
     }
 
     fn quoted(&mut self) -> Option<&'a [u8]> {
@@ -223,11 +226,7 @@ impl Iterator for Decoded<'_> {
 }
 
 fn string_eq(raw: &[u8], text: &str) -> bool {
-    if raw.contains(&b'\\') {
-        Decoded::new(raw).eq(text.bytes())
-    } else {
-        raw == text.as_bytes()
-    }
+    raw == text.as_bytes() || (raw.contains(&b'\\') && Decoded::new(raw).eq(text.bytes()))
 }
 
 fn bytes_contain(bytes: &[u8], needle: &[u8]) -> bool {
@@ -255,49 +254,178 @@ fn string_contains(raw: &[u8], needle: &str) -> bool {
     false
 }
 
-fn document(line: &[u8]) -> Option<&[u8]> {
-    std::str::from_utf8(line).ok()?;
-    let mut c = Cursor::new(line);
-    c.ws();
-    let start = c.pos;
-    c.value(0)?;
-    let end = c.pos;
-    c.ws();
-    (c.pos == line.len()).then_some(&line[start..end])
+// The trie is shared by all records of a query. Every visited node receives a
+// borrowed slice of the validated row, including ancestors of selected fields.
+struct Node<'q> {
+    edge: Option<&'q Segment>,
+    child: Option<usize>,
+    next: Option<usize>,
 }
 
-fn field<'a>(mut span: &'a [u8], path: &[String]) -> Option<&'a [u8]> {
-    for key in path {
-        let mut c = Cursor::new(span);
-        if !c.eat(b'{') {
-            return None;
+#[derive(Default)]
+struct Paths<'q> {
+    nodes: SmallVec<[Node<'q>; 8]>,
+}
+
+pub(crate) type Spans<'a> = SmallVec<[Option<&'a [u8]>; 8]>;
+
+impl<'q> Paths<'q> {
+    fn child(&self, parent: usize, mut matches: impl FnMut(&Segment) -> bool) -> Option<usize> {
+        let mut id = self.nodes[parent].child;
+        while let Some(i) = id {
+            if matches(self.nodes[i].edge.unwrap()) {
+                return Some(i);
+            }
+            id = self.nodes[i].next;
         }
-        c.ws();
-        let mut last = None;
-        while !c.eat(b'}') {
-            let name = c.quoted()?;
-            c.ws();
-            if !c.eat(b':') {
+        None
+    }
+
+    fn insert(&mut self, path: &'q FieldPath) {
+        let mut node = 0;
+        for edge in path {
+            node = if let Some(i) = self.child(node, |e| e == edge) {
+                i
+            } else {
+                let next = self.nodes[node].child;
+                let id = self.nodes.len();
+                self.nodes.push(Node {
+                    edge: Some(edge),
+                    child: None,
+                    next,
+                });
+                self.nodes[node].child = Some(id);
+                id
+            };
+        }
+    }
+
+    fn expr(&mut self, e: &'q Expr) {
+        match e {
+            Expr::And(l, r) | Expr::Or(l, r) => {
+                self.expr(l);
+                self.expr(r);
+            }
+            Expr::Not(e) => self.expr(e),
+            Expr::Pred(Predicate::Compare(p, _, _) | Predicate::Exists(p)) => self.insert(p),
+            Expr::Pred(Predicate::Raw(_)) => {}
+        }
+    }
+
+    fn new(query: &'q Query) -> Self {
+        let mut s = Self::default();
+        s.nodes.push(Node {
+            edge: None,
+            child: None,
+            next: None,
+        });
+        if let Some(e) = &query.filter {
+            s.expr(e);
+        }
+        match &query.agg {
+            Some(AggSpec::Stats(p) | AggSpec::GroupCount(p)) => s.insert(p),
+            Some(AggSpec::Project(paths)) => {
+                for p in paths {
+                    s.insert(p)
+                }
+            }
+            _ => {}
+        }
+        s
+    }
+
+    fn slot(&self, path: &FieldPath) -> usize {
+        path.iter().fold(0, |id, edge| {
+            self.child(id, |e| e == edge).expect("registered path")
+        })
+    }
+
+    fn clear(&self, id: usize, spans: &mut Spans<'_>) {
+        // Duplicate object keys replace the entire previous subtree, even if
+        // the new value is null or omits a descendant from the previous one.
+        if spans[id].take().is_some() {
+            let mut child = self.nodes[id].child;
+            while let Some(i) = child {
+                self.clear(i, spans);
+                child = self.nodes[i].next;
+            }
+        }
+    }
+
+    fn capture<'a>(
+        &self,
+        c: &mut Cursor<'a>,
+        depth: usize,
+        id: usize,
+        spans: &mut Spans<'a>,
+    ) -> Option<()> {
+        let start = c.pos;
+        self.clear(id, spans);
+        if self.nodes[id].child.is_none() || !matches!(c.peek(), Some(b'{' | b'[')) {
+            c.value(depth)?;
+        } else {
+            if depth >= 127 {
                 return None;
             }
+            let object = c.eat(b'{');
+            let closing = if object {
+                b'}'
+            } else {
+                c.pos += 1;
+                b']'
+            };
+            let mut index = 0;
             c.ws();
-            let start = c.pos;
-            c.value(0)?;
-            // Keep the last matching key, including escaped spellings.
-            if string_eq(name, key) {
-                last = Some(&span[start..c.pos]);
+            if !c.eat(closing) {
+                loop {
+                    let child = if object {
+                        let key = c.quoted()?;
+                        c.ws();
+                        if !c.eat(b':') {
+                            return None;
+                        }
+                        c.ws();
+                        self.child(
+                            id,
+                            |edge| matches!(edge,Segment::Key(k) if string_eq(key,k)),
+                        )
+                    } else {
+                        self.child(id, |edge| matches!(edge,Segment::Index(i) if *i==index))
+                    };
+                    if let Some(i) = child {
+                        self.capture(c, depth + 1, i, spans)?;
+                    } else {
+                        c.value(depth + 1)?;
+                    }
+                    index += 1;
+                    c.ws();
+                    if c.eat(closing) {
+                        break;
+                    }
+                    if !c.eat(b',') {
+                        return None;
+                    }
+                    c.ws();
+                }
             }
-            c.ws();
-            if !c.eat(b',') {
-                break;
-            }
-            c.ws();
         }
-        span = last?;
+        spans[id] = Some(&c.src[start..c.pos]);
+        Some(())
     }
-    Some(span)
-}
 
+    fn document<'a>(&self, line: &'a [u8], spans: &mut Spans<'a>) -> Option<()> {
+        #[cfg(test)]
+        DOCUMENTS.with(|n| n.set(n.get() + 1));
+        std::str::from_utf8(line).ok()?;
+        spans.clear();
+        spans.resize(self.nodes.len(), None);
+        let mut c = Cursor::new(line);
+        c.ws();
+        self.capture(&mut c, 0, 0, spans)?;
+        c.ws();
+        (c.pos == line.len()).then_some(())
+    }
+}
 fn number(raw: &[u8]) -> Option<Number> {
     if !matches!(raw.first(), Some(b'-' | b'0'..=b'9')) {
         return None;
@@ -385,49 +513,185 @@ fn compare(raw: &[u8], op: &Op, literal: &Literal) -> bool {
 
 // On a malformed document field predicates have unknown truth values. Only a
 // determinate true expression (for example raw-match OR unknown) selects it.
-fn truth<'a>(expr: &Expr, line: &[u8], root: &impl Fn() -> Option<&'a [u8]>) -> Option<bool> {
+fn truth<'a>(
+    expr: &Expr,
+    line: &[u8],
+    field: &mut impl FnMut(&FieldPath) -> Option<Option<&'a [u8]>>,
+) -> Option<bool> {
     match expr {
         Expr::Pred(Predicate::Raw(text)) => Some(bytes_contain(line, text.as_bytes())),
-        Expr::Pred(Predicate::Exists(path)) => Some(field(root()?, path).is_some()),
+        Expr::Pred(Predicate::Exists(path)) => Some(field(path)?.is_some()),
         Expr::Pred(Predicate::Compare(path, op, value)) => {
-            Some(field(root()?, path).is_some_and(|raw| compare(raw, op, value)))
+            Some(field(path)?.is_some_and(|raw| compare(raw, op, value)))
         }
-        Expr::Not(e) => truth(e, line, root).map(|b| !b),
-        Expr::And(a, b) => match truth(a, line, root) {
+        Expr::Not(e) => truth(e, line, field).map(|b| !b),
+        Expr::And(a, b) => match truth(a, line, field) {
             Some(false) => Some(false),
-            Some(true) => truth(b, line, root),
-            None => truth(b, line, root).filter(|&v| !v),
+            Some(true) => truth(b, line, field),
+            None => truth(b, line, field).filter(|&v| !v),
         },
-        Expr::Or(a, b) => match truth(a, line, root) {
+        Expr::Or(a, b) => match truth(a, line, field) {
             Some(true) => Some(true),
-            Some(false) => truth(b, line, root),
-            None => truth(b, line, root).filter(|&v| v),
+            Some(false) => truth(b, line, field),
+            None => truth(b, line, field).filter(|&v| v),
         },
     }
 }
 
-/// Returns selected rows and their optional numeric contribution to stats.
-pub fn evaluate(line: &[u8], query: &Query) -> Option<Option<f64>> {
-    // Raw predicates can settle an expression without parsing even malformed
-    // input. Cache the complete validation on the stack when a field is used.
-    let validated = OnceCell::new();
-    let root = || *validated.get_or_init(|| document(line));
-    let selected = match &query.filter {
-        Some(expr) => truth(expr, line, &root),
-        None => Some(root().is_some()),
+pub(crate) enum Selected<'a> {
+    Row,
+    Count,
+    Number(Option<f64>),
+    Group(Option<&'a [u8]>),
+    Project(SmallVec<[Option<&'a [u8]>; 4]>),
+}
+
+pub(crate) struct Prepared<'q> {
+    pub query: &'q Query,
+    paths: Paths<'q>,
+    needle: Option<memchr::memmem::Finder<'static>>,
+    pub projected_names: Vec<Vec<u8>>,
+}
+
+impl<'q> Prepared<'q> {
+    pub fn new(query: &'q Query) -> Self {
+        let needle =
+            crate::planner::row_needle(query).map(|n| memchr::memmem::Finder::new(&n).into_owned());
+        let projected_names = if let Some(AggSpec::Project(ps)) = &query.agg {
+            ps.iter()
+                .map(|p| match p.last().unwrap() {
+                    Segment::Key(s) => json_string(s.as_bytes()),
+                    Segment::Index(i) => json_string(i.to_string().as_bytes()),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self {
+            query,
+            paths: Paths::new(query),
+            needle,
+            projected_names,
+        }
+    }
+
+    pub fn select<'a>(&self, line: &'a [u8], scratch: &mut Spans<'a>) -> Option<Selected<'a>> {
+        if let Some(needle) = &self.needle {
+            if needle.find(line).is_none() && memchr::memchr(b'\\', line).is_none() {
+                return None;
+            }
+        }
+        select(line, self.query, &self.paths, scratch)
+    }
+}
+
+fn select<'a>(
+    line: &'a [u8],
+    query: &Query,
+    paths: &Paths<'_>,
+    scratch: &mut Spans<'a>,
+) -> Option<Selected<'a>> {
+    // Raw predicates can settle a malformed line without ever asking for a field.
+    // A scratch buffer belongs to its tile worker, so wide plans reuse capacity.
+    let mut valid = if query.filter.is_none() {
+        Some(paths.document(line, scratch).is_some())
+    } else {
+        None
+    };
+    let no_filter = valid;
+    let mut field = |path: &FieldPath| {
+        if *valid.get_or_insert_with(|| paths.document(line, scratch).is_some()) {
+            Some(scratch[paths.slot(path)])
+        } else {
+            None
+        }
+    };
+    let selected = if let Some(expr) = &query.filter {
+        truth(expr, line, &mut field)
+    } else {
+        no_filter
     };
     if selected != Some(true) {
         return None;
     }
-    let value = match &query.agg {
-        Some(AggSpec::Stats(path)) => root()
-            .and_then(|r| field(r, path))
-            .and_then(number)
-            .map(|n| as_float(&n)),
-        _ => None,
-    };
-    Some(value)
+    Some(match &query.agg {
+        None => Selected::Row,
+        Some(AggSpec::Count) => Selected::Count,
+        Some(AggSpec::Stats(p)) => {
+            Selected::Number(field(p).flatten().and_then(number).map(|n| as_float(&n)))
+        }
+        Some(AggSpec::GroupCount(p)) => Selected::Group(field(p).flatten()),
+        Some(AggSpec::Project(ps)) => {
+            Selected::Project(ps.iter().map(|p| field(p).flatten()).collect())
+        }
+    })
 }
+
+/// Evaluate a single record. The executor prepares the shared field trie once;
+/// small standalone queries use the same traversal with inline trie storage.
+pub fn evaluate(line: &[u8], query: &Query) -> Option<Option<f64>> {
+    match select(line, query, &Paths::new(query), &mut Spans::new())? {
+        Selected::Number(n) => Some(n),
+        _ => Some(None),
+    }
+}
+
+fn json_string(bytes: &[u8]) -> Vec<u8> {
+    let mut result = Vec::with_capacity(bytes.len() + 2);
+    result.push(b'"');
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for &b in bytes {
+        match b {
+            b'"' | b'\\' => {
+                result.push(b'\\');
+                result.push(b);
+            }
+            0..=31 => result.extend_from_slice(&[
+                b'\\',
+                b'u',
+                b'0',
+                b'0',
+                HEX[usize::from(b >> 4)],
+                HEX[usize::from(b & 15)],
+            ]),
+            _ => result.push(b),
+        }
+    }
+    result.push(b'"');
+    result
+}
+
+/// Canonical JSON spelling for a scalar group. Missing or composite keys
+/// join the null group. Unescaped strings borrow their original spelling.
+pub(crate) fn group_key(raw: Option<&[u8]>) -> std::borrow::Cow<'_, [u8]> {
+    use std::borrow::Cow;
+    let raw = raw.unwrap_or(b"null");
+    match raw[0] {
+        b'"' if raw.contains(&b'\\') => Cow::Owned(json_string(
+            &Decoded::new(&raw[1..raw.len() - 1]).collect::<Vec<_>>(),
+        )),
+        b'{' | b'[' => Cow::Borrowed(b"null"),
+        b'-' | b'0'..=b'9' => {
+            match number(raw).expect("validated number") {
+                Number::I64(_) | Number::U64(_) => Cow::Borrowed(raw),
+                Number::F64(n) => {
+                    // Render exactly integral floats (including -0.0) as
+                    // integers so that 1, 1.0 and 1e0 share the same group.
+                    let text =
+                        if n.fract() == 0.0 && n >= i128::MIN as f64 && n < -(i128::MIN as f64) {
+                            (n as i128).to_string()
+                        } else {
+                            n.to_string()
+                        };
+                    Cow::Owned(text.into_bytes())
+                }
+            }
+        }
+        _ => Cow::Borrowed(raw),
+    }
+}
+#[cfg(test)]
+thread_local! { static DOCUMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 
 #[cfg(test)]
 mod allocation_tests {
@@ -464,17 +728,58 @@ mod allocation_tests {
     }
 
     #[test]
+    fn row_anchor_skips_unrelated_json_and_fields_share_one_validating_parse() {
+        let query =
+            crate::parse(r#".status >= 500 and .service == "auth" | stats(.events[0].n)"#).unwrap();
+        let plan = Prepared::new(&query);
+        DOCUMENTS.set(0);
+        assert!(plan
+            .select(br#"{"status":504,"service":"other"}"#, &mut Spans::new())
+            .is_none());
+        assert_eq!(DOCUMENTS.get(), 0);
+        let row = br#"{"status":504,"service":"a\u0075th","events":[{"n":3}],"ignored":[{}]}"#;
+        assert!(matches!(
+            plan.select(row, &mut Spans::new()),
+            Some(Selected::Number(Some(3.0)))
+        ));
+        assert_eq!(DOCUMENTS.get(), 1);
+        let malformed = br#"{"status":504,"service":"auth","events":[{"n":3}],"bad":[,]}"#;
+        assert!(plan.select(malformed, &mut Spans::new()).is_none());
+        assert_eq!(DOCUMENTS.get(), 2);
+    }
+
+    #[test]
     fn raw_short_circuit_does_not_request_a_parsed_document() {
         for (query, expected) in [
             (r#"raw ~= "BAD" or exists(.n)"#, true),
             (r#"raw ~= "OK" and exists(.n)"#, false),
         ] {
             let q = crate::parse(query).unwrap();
-            let actual = truth(q.filter.as_ref().unwrap(), b"BAD", &|| {
+            let actual = truth(q.filter.as_ref().unwrap(), b"BAD", &mut |_| {
                 panic!("unexpected JSON parse")
             });
             assert_eq!(actual, Some(expected));
         }
+    }
+
+    #[test]
+    fn wide_compiled_plans_reuse_field_storage_across_records() {
+        let predicates = (0..20)
+            .map(|i| format!("exists(.field{i})"))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        let query = crate::parse(&predicates).unwrap();
+        let plan = Prepared::new(&query);
+        let row = br#"{"field19":true}"#;
+        let mut scratch = Spans::new();
+        assert!(plan.select(row, &mut scratch).is_some());
+        ALLOCATIONS.set(Some(0));
+        let hit = plan
+            .select(std::hint::black_box(row), &mut scratch)
+            .is_some();
+        let count = ALLOCATIONS.replace(None);
+        assert!(hit);
+        assert_eq!(count, Some(0));
     }
 
     #[test]

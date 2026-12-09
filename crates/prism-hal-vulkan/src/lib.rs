@@ -68,22 +68,6 @@ fn params(anchors: &[Vec<u8>]) -> [u8; PARAM_WORDS * 4] {
     bytes
 }
 
-// All GPU tiles have an even length. Every trailing eight-slash word
-// preserves parity; the first mixed word determines it regardless of input.
-fn tile_outgoing(tile: &[u8], incoming: bool) -> bool {
-    if tile.last() != Some(&b'\\') {
-        return false;
-    }
-    for word in tile.rchunks_exact(8) {
-        let diff =
-            u64::from_le_bytes(word.try_into().expect("eight-byte lane")) ^ 0x5c5c_5c5c_5c5c_5c5c;
-        if diff != 0 {
-            return (diff.leading_zeros() / 8) % 2 != 0;
-        }
-    }
-    incoming
-}
-
 pub struct VulkanEngine {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -307,7 +291,7 @@ impl VulkanEngine {
                 .zip(arguments[PARAM_WORDS * 4..params_len].chunks_exact_mut(4))
             {
                 entry.copy_from_slice(&u32::from(incoming).to_le_bytes());
-                incoming = tile_outgoing(tile, incoming);
+                incoming = prism_core::chunk::escape_at_end(tile, incoming);
             }
             let ticket = slots[slot].submit(self, batch, batch_in, &arguments[..params_len], mode);
             pending.push_back((slot, ticket));

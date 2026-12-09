@@ -13,13 +13,13 @@ help_command	Uri l-għajnuna għal kmand
 version	Uri l-verżjoni
 lang	Lingwa għall-għajnuna u d-dijanjostika
 languages	Lingwi disponibbli
-path	Fajl tal-input. Uża - jew ħalli l-mogħdija barra biex taqra minn stdin.
+path	Mogħdijiet tad-dħul fl-ordni (.gz u .zst). Uża - jew ħalli l-mogħdijiet barra għad-dħul standard.
 query_expr	Espressjoni tal-mistoqsija biex tiffiltra jew taggrega r-rekords
 output	Destinazzjoni tal-fajl NDJSON iġġenerat
 target_bytes	Daqs tal-output f’bytes jew f’unitajiet binarji, bħal 64K, 4MiB jew 1GiB
 seed	Żerriegħa għal SplitMix64 f’forma deċimali jew eżadeċimali
 dirty_ratio	Probabbiltà ta’ LF letterali ġewwa sekwenza bejn il-virgoletti
-gpu_threshold	L-iżgħar daqs tal-fajl f’MiB biex tiġi ppruvata GPU fiżika (0 jipprova dejjem). Il-valur prestabbilit huwa 64 MiB. Apple M5 Pro juża SIMD sa 4 GiB.
+gpu_threshold	Daqs minimu tal-fajl għall-GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Id-daqs mixtieq ta’ blokka fiżika f’MiB
 engine	Magna tal-kalkolu. auto juża CPU SIMD għal stdin u jagħżel il-hardware skont id-daqs tal-fajl.
 batch_mb	Limitu għal kull lott tal-GPU f’MiB (prestabbilit 256 għal Metal, 32 għal wgpu)
@@ -41,7 +41,7 @@ bad_size	Uża numru sħiħ mhux negattiv, b’suffiss binarju fakultattiv K, M j
 bad_seed	Uża żerriegħa ta’ 64 bit mingħajr sinjal f’forma deċimali jew eżadeċimali.
 bad_ratio	Agħti probabbiltà finita bejn 0 u 1.
 bad_integer	Uża numru sħiħ mhux negattiv fil-medda permessa.
-stdin_gpu	Il-magni GPU jeħtieġu fajl immappjat. Għal stdin uża auto jew simd.
+stdin_gpu	Il-GPU teħtieġ fajl immappjat fil-memorja. Għall-flussi uża auto jew simd.
 invalid_page	Daqs mhux validu tal-paġna tas-sistema
 invalid_chunk	Daqs mhux validu tal-blokka għall-gradilja mitluba
 size_overflow	Id-daqs jaqbeż l-ispazju ta’ indirizzi appoġġjat
@@ -57,7 +57,6 @@ allocation	L-allokazzjoni tal-memorja falliet
 operation_failed	L-operazzjoni falliet
 query_error	Żball fil-mistoqsija fil-kolonna {column}: {detail}
 query_empty	Mistoqsija vojta
-query_agg	Mistenni count jew stats(.path)
 query_trailing	Input mhux mistenni fl-aħħar
 query_complex	Inqabeż il-limitu ta’ kumplessità tal-mistoqsija
 query_op	Mistenni operatur ta’ tqabbil
@@ -83,7 +82,6 @@ route_simd	Intgħażel SIMD espliċitament
 route_metal	Intgħażel Metal espliċitament
 route_wgpu	Intgħażel wgpu/WGSL espliċitament
 route_small	L-input huwa taħt il-limitu minimu għall-GPU
-route_m5	Apple M5 Pro juża SIMD fil-medda mkejla sa 4 GiB
 route_large	Intlaħaq il-limitu tal-GPU u hemm hardware adattat
 route_cpu	M’hemmx GPU fiżika adattata, qed jintuża CPU SIMD
 route_stdin	Ipproċessar tal-fluss stdin bit-threads tas-CPU
@@ -129,3 +127,7 @@ field_threads	Threads tas-CPU mitluba
 field_repeat	Skans li tkejjel il-ħin tagħhom
 field_batch	Limitu tal-lott tal-GPU (MiB)
 positive_integer	Daħħal numru sħiħ pożittiv.
+limit	Ieqaf wara total ta’ N rekords li jaqblu mid-dħul kollu qabel l-aggregazzjoni.
+route_stream	Is-CPU tipproċessa l-fluss mhux ikkompressat
+route_multi	Magna magħżula għal kull sors
+projection_duplicate	Isem tal-kamp tal-output duplikat

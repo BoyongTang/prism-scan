@@ -1,4 +1,4 @@
-use crate::ast::{AggSpec, Expr, FieldPath, Literal, Number, Op, Predicate, Query};
+use crate::ast::{AggSpec, Expr, FieldPath, Literal, Number, Op, Predicate, Query, Segment};
 use prism_core::PrismError;
 
 type Result<T> = std::result::Result<T, PrismError>;
@@ -14,12 +14,17 @@ pub fn parse(text: &str) -> Result<Query> {
     if p.rest().is_empty() {
         return Err(p.error("empty query"));
     }
-    let filter = if p.rest().starts_with('|') {
+    let direct = ["group_by", "project", "select"].iter().any(|&name| {
+        p.rest()
+            .strip_prefix(name)
+            .is_some_and(|r| r.trim_start().starts_with('('))
+    });
+    let filter = if direct || p.rest().starts_with('|') {
         None
     } else {
         Some(p.or(0)?)
     };
-    let agg = if p.take("|") {
+    let agg = if direct || p.take("|") {
         if p.keyword("count") {
             Some(AggSpec::Count)
         } else if p.keyword("stats") {
@@ -27,8 +32,39 @@ pub fn parse(text: &str) -> Result<Query> {
             let path = p.path()?;
             p.expect(")")?;
             Some(AggSpec::Stats(path))
+        } else if p.keyword("group_by") {
+            p.expect("(")?;
+            let path = p.path()?;
+            p.expect(")")?;
+            p.expect("|")?;
+            if !p.keyword("count") {
+                return Err(p.error("expected count"));
+            }
+            Some(AggSpec::GroupCount(path))
+        } else if p.keyword("project") || p.keyword("select") {
+            p.expect("(")?;
+            let mut paths = Vec::new();
+            let mut names = std::collections::BTreeSet::new();
+            loop {
+                let path = p.path()?;
+                let name = match path.last().unwrap() {
+                    Segment::Key(k) => k.clone(),
+                    Segment::Index(i) => i.to_string(),
+                };
+                if !names.insert(name) {
+                    return Err(p.error("duplicate projection field"));
+                }
+                paths.push(path);
+                if !p.take(",") {
+                    break;
+                }
+            }
+            p.expect(")")?;
+            Some(AggSpec::Project(paths))
         } else {
-            return Err(p.error("expected count or stats(.path)"));
+            return Err(p.error(
+                "expected count, stats(.path), project(.path, ...) or group_by(.path) | count",
+            ));
         }
     } else {
         None
@@ -182,14 +218,24 @@ impl Parser<'_> {
         loop {
             self.space();
             if self.rest().starts_with('"') {
-                keys.push(self.string()?);
-            } else {
+                keys.push(Segment::Key(self.string()?));
+            } else if !(keys.is_empty() && self.rest().starts_with('[')) {
                 let n = self.rest().bytes().take_while(|&b| ident(b)).count();
                 if n == 0 {
                     return Err(self.error("expected a field name"));
                 }
-                keys.push(self.rest()[..n].to_owned());
+                keys.push(Segment::Key(self.rest()[..n].to_owned()));
                 self.pos += n;
+            }
+            while self.take("[") {
+                self.space();
+                let start = self.pos;
+                self.required_digits()?;
+                let index = self.text[start..self.pos]
+                    .parse()
+                    .map_err(|_| self.error_at(start, "number out of range"))?;
+                self.expect("]")?;
+                keys.push(Segment::Index(index));
             }
             if !self.take(".") {
                 break;
@@ -319,7 +365,7 @@ mod tests {
         assert!(
             matches!(q.filter,Some(Expr::Or(a,b)) if matches!(*a,Expr::Not(_)) && matches!(*b,Expr::And(_,_)))
         );
-        assert_eq!(q.agg, Some(AggSpec::Stats(vec!["latency_ms".to_string()])));
+        assert_eq!(q.agg, Some(AggSpec::Stats(vec!["latency_ms".into()])));
         assert_eq!(parse("| count").unwrap().filter, None);
         assert_eq!(
             parse(r#"raw ~= "\uD83D\uDE80""#).unwrap().filter,

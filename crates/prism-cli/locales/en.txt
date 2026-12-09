@@ -13,13 +13,13 @@ help_command	Show help for a command
 version	Show the version
 lang	Language for help and diagnostics
 languages	Supported languages
-path	Input file. Use - or omit the path to read stdin.
+path	Input paths in order (.gz and .zst supported). Use - or omit paths for stdin.
 query_expr	Query expression to filter or aggregate records
 output	Destination for the generated NDJSON file
 target_bytes	Output size in bytes or binary units, such as 64K, 4MiB or 1GiB
 seed	SplitMix64 seed in decimal or hexadecimal
 dirty_ratio	Probability of a bare LF inside a quoted string
-gpu_threshold	Minimum file size in MiB to try a hardware GPU (0 always tries). Default 64 MiB; Apple M5 Pro uses SIMD through 4 GiB.
+gpu_threshold	Minimum file size for GPU selection (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Target physical chunk size in MiB
 engine	Compute backend. auto uses CPU SIMD for stdin and selects hardware by file size.
 batch_mb	GPU batch limit in MiB (Metal default 256, wgpu default 32)
@@ -41,7 +41,7 @@ bad_size	Use a nonnegative integer with an optional K, M or G binary size suffix
 bad_seed	Use an unsigned 64-bit decimal or hexadecimal seed.
 bad_ratio	Use a finite probability between 0 and 1.
 bad_integer	Use a nonnegative integer within the allowed range.
-stdin_gpu	GPU engines require a mapped file; use auto or simd for stdin
+stdin_gpu	GPU engines require a mapped file; use auto or simd for streamed input
 invalid_page	Invalid system page size
 invalid_chunk	Invalid chunk size for the requested grid
 size_overflow	Size exceeds the supported address space
@@ -57,7 +57,6 @@ allocation	Memory allocation failed
 operation_failed	Operation failed
 query_error	Query error at column {column}: {detail}
 query_empty	Empty query
-query_agg	Expected count or stats(.path)
 query_trailing	Unexpected trailing input
 query_complex	Query complexity limit exceeded
 query_op	Expected a comparison operator
@@ -83,7 +82,6 @@ route_simd	Explicit SIMD request
 route_metal	Explicit Metal request
 route_wgpu	Explicit wgpu/WGSL request
 route_small	Input below the GPU threshold
-route_m5	Apple M5 Pro uses SIMD through the measured 4 GiB range
 route_large	GPU threshold reached with suitable hardware
 route_cpu	No suitable hardware GPU; using CPU SIMD
 route_stdin	Streaming stdin with CPU workers
@@ -129,3 +127,7 @@ field_threads	Requested CPU workers
 field_repeat	Timed scans
 field_batch	GPU batch limit (MiB)
 positive_integer	Use a positive integer.
+limit	Stop after N matching records across all inputs, before aggregation.
+route_stream	CPU workers decompress and process the stream
+route_multi	Backend selected for each input
+projection_duplicate	Duplicate projection field name

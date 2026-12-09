@@ -39,7 +39,7 @@ section() {
     }'
 
     files ':(glob)SPEC-P*.md' ':(glob)docs/bench-*.md' ':(glob)**/Cargo.toml' ':(glob)**/*.rs' ':(glob)**/*.metal' \
-        ':(glob)**/*.wgsl' ':(glob)scripts/*.sh' ':(glob)scripts/*.py' ':(glob).github/workflows/*.yml' 'docs/i18n/*.md' ':(glob)crates/prism-cli/locales/*.txt' 'vendor/block/README.md' 'vendor/block/LICENSE' README.md LICENSE Cargo.lock .gitignore |
+        ':(glob)**/*.wgsl' ':(glob)scripts/*.sh' ':(glob)scripts/*.py' ':(glob).github/workflows/*.yml' 'docs/i18n/*.md' ':(glob)crates/prism-cli/locales/*.txt' 'vendor/block/README.md' 'vendor/block/LICENSE' README.md README.zh-CN.md LICENSE Cargo.lock .gitignore |
         LC_ALL=C sort -u |
         while IFS= read -r path; do
             section "$path"

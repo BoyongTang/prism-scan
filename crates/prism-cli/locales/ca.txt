@@ -13,13 +13,13 @@ help_command	Mostra l’ajuda d’una ordre
 version	Mostra la versió
 lang	Llengua de l’ajuda i dels diagnòstics
 languages	Llengües disponibles
-path	Fitxer d’entrada. Useu - o ometeu el camí per llegir de stdin.
+path	Camins d’entrada en ordre (.gz i .zst). Ometeu-los o feu servir - per llegir l’entrada estàndard.
 query_expr	Expressió de consulta per filtrar o agregar registres
 output	Destinació del fitxer NDJSON generat
 target_bytes	Mida de sortida en bytes o unitats binàries, com 64K, 4MiB o 1GiB
 seed	Llavor de SplitMix64 en decimal o hexadecimal
 dirty_ratio	Probabilitat d’un LF sense escapar dins una cadena entre cometes
-gpu_threshold	Mida mínima del fitxer en MiB per provar una GPU física (0 la prova sempre). Per defecte 64 MiB. L’Apple M5 Pro usa SIMD fins a 4 GiB.
+gpu_threshold	Mida mínima del fitxer per provar la GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Mida objectiu del bloc físic en MiB
 engine	Motor de càlcul. auto usa SIMD de CPU per a stdin i tria el maquinari segons la mida del fitxer.
 batch_mb	Límit del lot de GPU en MiB (per defecte 256 per a Metal i 32 per a wgpu)
@@ -41,7 +41,7 @@ bad_size	Useu un enter no negatiu, amb el sufix binari opcional K, M o G.
 bad_seed	Useu una llavor de 64 bits sense signe, en decimal o hexadecimal.
 bad_ratio	Introduïu una probabilitat finita entre 0 i 1.
 bad_integer	Useu un enter no negatiu dins l’interval admès.
-stdin_gpu	Els motors GPU necessiten un fitxer mapat. Per a stdin, useu auto o simd.
+stdin_gpu	La GPU requereix un fitxer mapat. Per als fluxos utilitzeu auto o simd.
 invalid_page	Mida de pàgina del sistema no vàlida
 invalid_chunk	Mida de bloc no vàlida per a la graella indicada
 size_overflow	La mida supera l’espai d’adreces admès
@@ -57,7 +57,6 @@ allocation	Ha fallat l’assignació de memòria
 operation_failed	Ha fallat l’operació
 query_error	Error de consulta a la columna {column}: {detail}
 query_empty	Consulta buida
-query_agg	S’esperava count o stats(.path)
 query_trailing	Entrada inesperada al final
 query_complex	S’ha superat el límit de complexitat de la consulta
 query_op	S’esperava un operador de comparació
@@ -83,7 +82,6 @@ route_simd	Selecció explícita de SIMD
 route_metal	Selecció explícita de Metal
 route_wgpu	Selecció explícita de wgpu/WGSL
 route_small	Entrada per sota del llindar de GPU
-route_m5	L’Apple M5 Pro usa SIMD en l’interval mesurat fins a 4 GiB
 route_large	S’ha arribat al llindar de GPU amb maquinari adequat
 route_cpu	No hi ha GPU física adequada, s’usa SIMD de CPU
 route_stdin	Processament de stdin en flux amb fils de CPU
@@ -129,3 +127,7 @@ field_threads	Fils de CPU sol·licitats
 field_repeat	Escaneigs cronometrats
 field_batch	Límit del lot de GPU (MiB)
 positive_integer	Introduïu un enter positiu.
+limit	Atura la lectura després de N coincidències entre totes les entrades, abans de l’agregació.
+route_stream	La CPU processa el flux descomprimit
+route_multi	Motor seleccionat per entrada
+projection_duplicate	Nom de camp de sortida duplicat

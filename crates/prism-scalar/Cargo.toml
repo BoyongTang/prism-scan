@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Scalar NDJSON lexical scanner and reference oracle for prism-scan"
+repository.workspace = true
+keywords.workspace = true
+categories = ["text-processing", "parsing"]
 
 [lints]
 workspace = true

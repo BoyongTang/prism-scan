@@ -94,3 +94,40 @@ fn gpu_sieve_requires_all_four_anchors_across_lanes() {
         assert_eq!(sieve_tile(bytes, false, &anchors, false), reference);
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mixed_carries_cross_simd_groups_and_a_partial_final_stripe() {
+    use prism_core::MmapFile;
+    use prism_hal_metal::{MetalEngine, TILE_BYTES};
+    use prism_hal_simd::sieve::sieve_tile;
+    use std::io::Write;
+
+    if !MetalEngine::is_available() {
+        return;
+    }
+    let engine = MetalEngine::new().unwrap();
+    let mut bytes = vec![b'\\'; (256 + 65) * TILE_BYTES];
+    // The all-slash tiles propagate. Each mixed tile observes its entry via
+    // a leading quote and LF, then fixes the carry for subsequent tiles.
+    for (i, tile) in bytes.chunks_exact_mut(TILE_BYTES).enumerate() {
+        if i % 17 == 5 || matches!(i, 31 | 32 | 63 | 255 | 256 | 320) {
+            tile[..3].copy_from_slice(b"\"\n,");
+            let suffix = 1 + (i % 6);
+            tile[TILE_BYTES - suffix - 1] = b'x';
+        }
+    }
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&bytes).unwrap();
+    let mmap = MmapFile::open(file.path()).unwrap();
+    for incoming in [false, true] {
+        let result = engine.sieve(&mmap, 0..bytes.len(), incoming, &[]).unwrap();
+        assert_eq!(result.len(), bytes.len() / TILE_BYTES);
+        let mut carry = incoming;
+        for (i, (tile, got)) in bytes.chunks_exact(TILE_BYTES).zip(result).enumerate() {
+            let expected = sieve_tile(tile, carry, &[], true);
+            assert_eq!(got, expected, "tile {i}, incoming={carry}");
+            carry = expected.outgoing_escape;
+        }
+    }
+}

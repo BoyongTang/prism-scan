@@ -13,13 +13,13 @@ help_command	显示指定命令的帮助
 version	显示版本
 lang	帮助和诊断信息的语言
 languages	支持的语言
-path	输入文件。省略路径或使用 - 可读取标准输入。
+path	按顺序处理输入路径，支持 .gz 和 .zst。省略路径或使用 - 可读取标准输入。
 query_expr	用于筛选或聚合记录的查询表达式
 output	生成的 NDJSON 文件的保存路径
 target_bytes	输出大小，单位为字节，也可写作 64K、4MiB 或 1GiB
 seed	十进制或十六进制 SplitMix64 种子
 dirty_ratio	引号内出现未转义换行符 LF 的概率
-gpu_threshold	尝试硬件 GPU 的最小文件大小（MiB），0 表示总是尝试。默认为 64 MiB。Apple M5 Pro 在 4 GiB 以内使用 SIMD。
+gpu_threshold	尝试 GPU 的最小文件大小 (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	物理块的目标大小（MiB）
 engine	计算后端。auto 对标准输入使用 CPU SIMD，对文件按大小选择硬件。
 batch_mb	GPU 批次上限（MiB），Metal 默认 256，wgpu 默认 32
@@ -41,7 +41,7 @@ bad_size	请输入非负整数，可附加二进制大小后缀 K、M 或 G。
 bad_seed	请输入十进制或十六进制的 64 位无符号种子。
 bad_ratio	请输入 0 到 1 之间的有限概率值。
 bad_integer	请输入允许范围内的非负整数。
-stdin_gpu	GPU 引擎需要映射文件。读取标准输入时请使用 auto 或 simd。
+stdin_gpu	GPU 引擎需要映射文件。流式输入请使用 auto 或 simd。
 invalid_page	系统页大小无效
 invalid_chunk	块大小与请求的网格不匹配
 size_overflow	大小超出可用地址空间
@@ -57,7 +57,6 @@ allocation	无法分配内存
 operation_failed	操作失败
 query_error	查询第 {column} 列出错：{detail}
 query_empty	查询为空
-query_agg	应为 count 或 stats(.path)
 query_trailing	末尾有多余输入
 query_complex	查询复杂度超过上限
 query_op	应为比较运算符
@@ -83,7 +82,6 @@ route_simd	已显式选择 SIMD
 route_metal	已显式选择 Metal
 route_wgpu	已显式选择 wgpu/WGSL
 route_small	输入小于 GPU 阈值
-route_m5	Apple M5 Pro 在已测的 4 GiB 范围内使用 SIMD
 route_large	输入达到 GPU 阈值且有合适的硬件
 route_cpu	未找到合适的硬件 GPU，使用 CPU SIMD
 route_stdin	使用 CPU 工作线程处理标准输入流
@@ -129,3 +127,7 @@ field_threads	请求的 CPU 工作线程数
 field_repeat	计时扫描次数
 field_batch	GPU 批次上限（MiB）
 positive_integer	请输入正整数。
+limit	所有输入合计命中 N 条后停止，再对这些记录执行聚合。
+route_stream	使用 CPU 工作线程处理解压后的数据流
+route_multi	逐个输入选择后端
+projection_duplicate	投影的输出字段名重复

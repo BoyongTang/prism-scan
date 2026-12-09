@@ -13,13 +13,13 @@ help_command	Rādīt komandas palīdzību
 version	Rādīt versiju
 lang	Palīdzības un diagnostikas valoda
 languages	Atbalstītās valodas
-path	Ievades fails. Lai lasītu stdin, norādiet - vai izlaidiet ceļu.
+path	Ievades ceļi secībā (.gz un .zst). Standarta ievadei lietojiet - vai izlaidiet ceļus.
 query_expr	Vaicājuma izteiksme ierakstu filtrēšanai vai apkopošanai
 output	Ģenerētā NDJSON faila atrašanās vieta
 target_bytes	Izvades lielums baitos vai binārajās mērvienībās, piemēram, 64K, 4MiB vai 1GiB
 seed	SplitMix64 sākumvērtība decimālā vai heksadecimālā pierakstā
 dirty_ratio	Neekranēta LF varbūtība pēdiņās ietvertā virknē
-gpu_threshold	Mazākais faila lielums MiB aparatūras GPU izmēģināšanai (0 mēģina vienmēr). Noklusējums ir 64 MiB. Apple M5 Pro līdz 4 GiB lieto SIMD.
+gpu_threshold	Minimālais faila izmērs GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Vēlamais fiziskā bloka izmērs MiB
 engine	Aprēķinu dzinis. auto ievadei no stdin lieto CPU SIMD, bet failiem izvēlas dzini pēc faila lieluma.
 batch_mb	GPU porcijas limits MiB (noklusējums Metal 256, wgpu 32)
@@ -41,7 +41,7 @@ bad_size	Ievadiet nenegatīvu veselu skaitli ar neobligātu binārās vienības 
 bad_seed	Lietojiet 64 bitu bezzīmes sākumvērtību decimālā vai heksadecimālā pierakstā.
 bad_ratio	Norādiet galīgu varbūtību no 0 līdz 1.
 bad_integer	Ievadiet nenegatīvu veselu skaitli atļautajā diapazonā.
-stdin_gpu	GPU nepieciešams atmiņā kartēts fails. Ievadei no stdin lietojiet auto vai simd.
+stdin_gpu	GPU ir nepieciešams atmiņā kartēts fails. Plūsmām lietojiet auto vai simd.
 invalid_page	Nederīgs sistēmas lapas izmērs
 invalid_chunk	Nederīgs bloka izmērs norādītajam režģim
 size_overflow	Lielums pārsniedz atbalstīto adrešu telpu
@@ -57,7 +57,6 @@ allocation	Neizdevās piešķirt atmiņu
 operation_failed	Darbība neizdevās
 query_error	Vaicājuma kļūda kolonnā {column}: {detail}
 query_empty	Tukšs vaicājums
-query_agg	Gaidīts count vai stats(.path)
 query_trailing	Negaidīti dati beigās
 query_complex	Pārsniegta vaicājuma sarežģītības robeža
 query_op	Gaidīts salīdzināšanas operators
@@ -83,7 +82,6 @@ route_simd	Tieši izvēlēts SIMD
 route_metal	Tieši izvēlēts Metal
 route_wgpu	Tieši izvēlēts wgpu/WGSL
 route_small	Ievade zem GPU sliekšņa
-route_m5	Apple M5 Pro izmērītajā diapazonā līdz 4 GiB izmanto SIMD
 route_large	Sasniegts GPU slieksnis un ir piemērota aparatūra
 route_cpu	Nav piemērota aparatūras GPU, tiek lietots CPU SIMD
 route_stdin	stdin plūsmu apstrādā CPU darba pavedieni
@@ -129,3 +127,7 @@ field_threads	Pieprasītie CPU pavedieni
 field_repeat	Mērītās skenēšanas
 field_batch	GPU paketes ierobežojums (MiB)
 positive_integer	Ievadiet pozitīvu veselu skaitli.
+limit	Apstāties pēc kopā N atbilstošiem ierakstiem visās ievadēs pirms apkopošanas.
+route_stream	CPU apstrādā atspiesto plūsmu
+route_multi	Dzinējs izvēlēts katrai ievadei
+projection_duplicate	Izvades lauka nosaukums atkārtojas

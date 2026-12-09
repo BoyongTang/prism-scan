@@ -3,7 +3,7 @@ mod errors;
 mod help;
 
 use super::Cli;
-use clap::{error::ErrorKind, Parser};
+use clap::{error::ErrorKind, CommandFactory, FromArgMatches};
 use std::{
     env,
     ffi::OsString,
@@ -134,14 +134,25 @@ impl Locale {
             "explicit wgpu/WGSL request" => ("route_wgpu", ""),
             "input below explicit GPU threshold" => ("route_small", "--gpu-threshold-mb"),
             "input below default 64 MiB GPU threshold" => ("route_small", "64 MiB"),
-            "Apple M5 Pro default: SIMD through 4 GiB from P3 measurements" => ("route_m5", ""),
-            "explicit GPU threshold reached with unified-memory Metal" => ("route_large", "--gpu-threshold-mb, Metal"),
-            "default 64 MiB threshold reached with unified-memory Metal" => ("route_large", "64 MiB, Metal"),
-            "above Apple M5 Pro calibration range; default 64 MiB threshold reached with unified-memory Metal" => ("route_large", "Apple M5 Pro > 4 GiB, Metal"),
+            "multicore Apple Silicon: SIMD through 4 GiB" => {
+                ("route_small", "Apple Silicon, ≤4 GiB")
+            }
+            "explicit GPU threshold reached with unified-memory Metal" => {
+                ("route_large", "--gpu-threshold-mb, Metal")
+            }
+            "default 64 MiB threshold reached with unified-memory Metal" => {
+                ("route_large", "64 MiB, Metal")
+            }
+            "above multicore Apple Silicon SIMD range with unified-memory Metal" => {
+                ("route_large", "Apple Silicon, >4 GiB, Metal")
+            }
             "GPU threshold reached with hardware Vulkan" => ("route_large", "Vulkan"),
             "no suitable unified-memory Metal device" => ("route_cpu", "Metal"),
             "no suitable hardware Vulkan adapter" => ("route_cpu", "Vulkan"),
             "stdin stream with CPU workers" => ("route_stdin", ""),
+            "compressed stream with CPU workers" => ("route_stream", ""),
+            "input stream with CPU workers" => return "FIFO → CPU".into(),
+            "multiple inputs with per-source backend selection" => ("route_multi", ""),
             other => return other.into(),
         };
         if parameters.is_empty() {
@@ -212,7 +223,7 @@ pub(super) enum Parsed {
     Exit(ExitCode),
 }
 
-pub(super) fn parse() -> io::Result<Parsed> {
+pub(super) fn parse(name: &'static str) -> io::Result<Parsed> {
     let (args, requested) = prepare_arguments(env::args_os().collect());
     let fallback = from_environment();
     let locale = if let Some(code) = requested.as_deref() {
@@ -233,7 +244,11 @@ pub(super) fn parse() -> io::Result<Parsed> {
         fallback
     };
     let _ = SELECTED.set(locale);
-    match Cli::try_parse_from(args) {
+    let command = Cli::command().name(name).bin_name(name);
+    match command
+        .try_get_matches_from(args)
+        .and_then(|m| Cli::from_arg_matches(&m))
+    {
         Ok(cli) => Ok(Parsed::Invoke(cli)),
         Err(err) => {
             let status = ExitCode::from(err.exit_code() as u8);

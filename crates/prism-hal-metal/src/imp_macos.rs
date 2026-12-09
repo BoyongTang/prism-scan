@@ -5,9 +5,9 @@ use objc2::{
 };
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue,
-    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice,
-    MTLLibrary, MTLResourceOptions, MTLSize,
+    MTLBarrierScope, MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder,
+    MTLCommandQueue, MTLComputeCommandEncoder, MTLComputePipelineState,
+    MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLResourceOptions, MTLSize,
 };
 use prism_core::{
     reduce_summaries, ChunkKernel, ChunkPlan, ChunkRawSummary, MmapFile, PrismError, ScanStats,
@@ -21,9 +21,19 @@ use std::{collections::VecDeque, mem, ptr::NonNull};
 type Metal<T> = Retained<ProtocolObject<T>>;
 type TileResult = (bool, ChunkRawSummary);
 
+const THREADS_PER_TILE: usize = TILE_BYTES / 64;
+// Checked by static_assert(sizeof(GroupScratch)) in kernel.metal.
+const GROUP_SCRATCH_BYTES: usize = 32;
+const TILE_GROUP: MTLSize = MTLSize {
+    width: THREADS_PER_TILE,
+    height: 1,
+    depth: 1,
+};
+
 pub struct MetalEngine {
     device: Metal<dyn MTLDevice>,
     queue: Metal<dyn MTLCommandQueue>,
+    entry_pipeline: Metal<dyn MTLComputePipelineState>,
     pipeline: Metal<dyn MTLComputePipelineState>,
     sieve_pipeline: Metal<dyn MTLComputePipelineState>,
 }
@@ -58,13 +68,18 @@ impl MetalEngine {
                 let pipeline = device
                     .newComputePipelineStateWithFunction_error(&function)
                     .map_err(|e| PrismError::Metal(format!("compute pipeline {name}: {e}")))?;
-                if pipeline.maxTotalThreadsPerThreadgroup() < 256 {
+                let width = pipeline.threadExecutionWidth();
+                if width == 0
+                    || THREADS_PER_TILE % width != 0
+                    || pipeline.maxTotalThreadsPerThreadgroup() < THREADS_PER_TILE
+                {
                     return Err(PrismError::Metal(format!(
-                        "{name} cannot dispatch 256 threads per tile"
+                        "{name} cannot dispatch complete SIMD groups in a 256-thread tile (width {width})"
                     )));
                 }
                 Ok(pipeline)
             };
+            let entry_pipeline = make_pipeline("prepare_entries")?;
             let pipeline = make_pipeline("scan_tiles")?;
             let sieve_pipeline = make_pipeline("sieve_tiles_kernel")?;
             let queue = device
@@ -73,6 +88,7 @@ impl MetalEngine {
             Ok(Self {
                 device,
                 queue,
+                entry_pipeline,
                 pipeline,
                 sieve_pipeline,
             })
@@ -186,6 +202,9 @@ impl MetalEngine {
                     outgoing_escape: incoming,
                 });
             }
+            if incoming != flight.outgoing {
+                return Err(PrismError::Invariant("Metal sieve terminal escape carry"));
+            }
         }
         Ok(result)
     }
@@ -245,10 +264,8 @@ impl MetalEngine {
                     pending.pop_front().unwrap().collect(&mut results)?;
                 }
                 let flight = self.submit(block, page, incoming, None)?;
+                incoming = flight.outgoing;
                 pending.push_back(flight);
-                // Look only in this batch. An even-length all-slash batch
-                // preserves its input carry, including across many batches.
-                incoming = suffix_escape(block, incoming);
             }
             // The last (up to two) command buffers are still in flight here.
             let tail = &bytes[gpu_end..];
@@ -278,6 +295,72 @@ impl MetalEngine {
             *elapsed = begin.elapsed();
         }
         Ok(stats)
+    }
+
+    fn prepare_tile_entries(
+        &self,
+        encoder: &ProtocolObject<dyn MTLComputeCommandEncoder>,
+        input: &ProtocolObject<dyn MTLBuffer>,
+        bytes: &[u8],
+        incoming: bool,
+    ) -> Result<(Metal<dyn MTLBuffer>, bool), PrismError> {
+        let groups = bytes.len() / TILE_BYTES;
+        // Seed one four-MiB stripe at a time; touching every mmap page on the
+        // CPU incurs sparse page faults even when ordinary JSON ends in LF.
+        const STRIPE_TILES: usize = THREADS_PER_TILE;
+        let stripes = groups.div_ceil(STRIPE_TILES);
+        let tiles = u32::try_from(groups).map_err(|_| PrismError::InvalidChunkSize)?;
+        let entries = self
+            .device
+            .newBufferWithLength_options(groups + stripes, MTLResourceOptions::StorageModeShared)
+            .ok_or_else(|| PrismError::Metal("cannot allocate tile escape carries".into()))?;
+        let mut outgoing = incoming;
+        // SAFETY: The new shared buffer contains groups tile entries followed
+        // by stripes seed bytes. Only the CPU accesses the uninitialized tail
+        // before submission; each seed is initialized by the loop below.
+        let seeds = unsafe {
+            std::slice::from_raw_parts_mut(
+                entries
+                    .contents()
+                    .cast::<mem::MaybeUninit<u8>>()
+                    .as_ptr()
+                    .add(groups),
+                stripes,
+            )
+        };
+        for (seed, stripe) in seeds
+            .iter_mut()
+            .zip(bytes.chunks(STRIPE_TILES * TILE_BYTES))
+        {
+            seed.write(u8::from(outgoing));
+            outgoing = prism_core::chunk::escape_at_end(stripe, outgoing);
+        }
+        encoder.setComputePipelineState(&self.entry_pipeline);
+        // SAFETY: prepare_entries dispatches one group per stripe and guards
+        // all partial-stripe lanes by tiles. Input spans whole aligned tiles.
+        // It reads the initialized seeds, writes exactly groups distinct entry
+        // bytes and uses one 32-byte GroupScratch per hardware SIMD group.
+        // Flight retains input, entries and the mmap borrow through completion.
+        unsafe {
+            encoder.setBuffer_offset_atIndex(Some(input), 0, 0);
+            encoder.setBuffer_offset_atIndex(Some(&entries), 0, 2);
+            encoder.setBytes_length_atIndex(NonNull::from(&tiles).cast(), mem::size_of::<u32>(), 3);
+            encoder.setThreadgroupMemoryLength_atIndex(
+                GROUP_SCRATCH_BYTES
+                    * (THREADS_PER_TILE / self.entry_pipeline.threadExecutionWidth()),
+                0,
+            );
+        }
+        encoder.dispatchThreadgroups_threadsPerThreadgroup(
+            MTLSize {
+                width: stripes,
+                height: 1,
+                depth: 1,
+            },
+            TILE_GROUP,
+        );
+        encoder.memoryBarrierWithScope(MTLBarrierScope::Buffers);
+        Ok((entries, outgoing))
     }
 
     fn submit<'a>(
@@ -335,16 +418,19 @@ impl MetalEngine {
         let encoder = command
             .computeCommandEncoder()
             .ok_or_else(|| PrismError::Metal("cannot create compute encoder".into()))?;
-        encoder.setComputePipelineState(if sieve.is_some() {
+        let pipeline = if sieve.is_some() {
             &self.sieve_pipeline
         } else {
             &self.pipeline
-        });
-        let carry = u32::from(incoming);
+        };
+        let (entries, outgoing) = self.prepare_tile_entries(&encoder, &input, bytes, incoming)?;
+        encoder.setComputePipelineState(pipeline);
         // SAFETY: Both kernels read exactly the complete page- and tile-aligned
         // input and write one output struct per group. The offsets are zero,
-        // Flight retains both buffers and the mmap borrow through completion,
-        // and setBytes copies the initialized constants into command storage.
+        // Flight retains all three buffers and the mmap borrow through completion.
+        // There is one carry byte per group, and one 32-byte MSL GroupScratch
+        // per SIMD group (width divides 256, checked at pipeline creation).
+        // setBytes copies the initialized sieve constants into command storage.
         unsafe {
             if let Some(args) = sieve {
                 // Both kernels use zero offsets. Buffer 3 in the sieve kernel
@@ -355,9 +441,11 @@ impl MetalEngine {
                     3,
                 );
             }
-            encoder.setBuffer_offset_atIndex(Some(&input), 0, 0);
             encoder.setBuffer_offset_atIndex(Some(&output), 0, 1);
-            encoder.setBytes_length_atIndex(NonNull::from(&carry).cast(), mem::size_of::<u32>(), 2);
+            encoder.setThreadgroupMemoryLength_atIndex(
+                GROUP_SCRATCH_BYTES * (THREADS_PER_TILE / pipeline.threadExecutionWidth()),
+                0,
+            );
         }
         encoder.dispatchThreadgroups_threadsPerThreadgroup(
             MTLSize {
@@ -365,36 +453,31 @@ impl MetalEngine {
                 height: 1,
                 depth: 1,
             },
-            MTLSize {
-                width: 256,
-                height: 1,
-                depth: 1,
-            },
+            TILE_GROUP,
         );
         encoder.endEncoding();
         command.commit();
         Ok(Flight {
             command,
             _input: input,
+            _entries: entries,
             output,
             bytes,
             incoming,
+            outgoing,
             waited: false,
         })
     }
 }
 
-fn suffix_escape(bytes: &[u8], incoming: bool) -> bool {
-    let run = bytes.iter().rev().take_while(|&&b| b == b'\\').count();
-    run % 2 == 1 || (run == bytes.len() && incoming)
-}
-
 struct Flight<'a> {
     command: Metal<dyn MTLCommandBuffer>,
     _input: Metal<dyn MTLBuffer>,
+    _entries: Metal<dyn MTLBuffer>,
     output: Metal<dyn MTLBuffer>,
     bytes: &'a [u8],
     incoming: bool,
+    outgoing: bool,
     waited: bool,
 }
 
@@ -438,6 +521,7 @@ impl Flight<'_> {
                 || tile._reserved > 1
                 || tile.flags & !7 != 0
                 || (i == 0 && incoming != self.incoming)
+                || (i + 1 == tiles.len() && (tile.flags & 4 != 0) != self.outgoing)
             {
                 return Err(PrismError::Invariant(
                     "invalid GPU tile summary or batch carry",

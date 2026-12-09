@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Portable WGSL compute kernels for NDJSON scanning and filtering"
+repository.workspace = true
+keywords.workspace = true
+categories = ["text-processing", "parsing"]
 
 [lints]
 workspace = true

@@ -1,8 +1,8 @@
-//! File routing for the calibrated CPU and the portable default.
+//! File routing based on available CPU workers and the native memory architecture.
 use super::{Backend, Engine, PrismError, ScalarEngine, SimdEngine, MIB};
 
 const SPEC_THRESHOLD: u64 = 64 << 20;
-const M5_PRO_MEASURED_MAX: u64 = 4 << 30;
+const MULTICORE_SIMD_MAX: u64 = 4 << 30;
 
 #[derive(Clone, Copy)]
 pub(super) struct AdaptiveDispatcher {
@@ -12,15 +12,24 @@ pub(super) struct AdaptiveDispatcher {
 }
 
 impl AdaptiveDispatcher {
-    pub fn for_file(requested_mib: Option<usize>, engine: Engine) -> Result<Self, &'static str> {
+    pub fn for_file(
+        requested_mib: Option<usize>,
+        engine: Engine,
+        threads: usize,
+    ) -> Result<Self, &'static str> {
         Self::resolve(requested_mib, || {
-            matches!(engine, Engine::Auto) && host_is_m5_pro()
+            matches!(engine, Engine::Auto)
+                && prefer_multicore_simd(
+                    cfg!(all(target_os = "macos", target_arch = "aarch64")),
+                    std::thread::available_parallelism().map_or(1, |n| n.get()),
+                    threads,
+                )
         })
     }
 
     pub fn resolve(
         requested_mib: Option<usize>,
-        calibrated: impl FnOnce() -> bool,
+        prefer_cpu: impl FnOnce() -> bool,
     ) -> Result<Self, &'static str> {
         if let Some(mib) = requested_mib {
             return Ok(Self {
@@ -31,13 +40,13 @@ impl AdaptiveDispatcher {
                 metal_reason: "explicit GPU threshold reached with unified-memory Metal",
             });
         }
-        if calibrated() {
-            // docs/bench-p3.md: SIMD wins end-to-end through the last sampled
-            // size. Beyond 4 GiB, revert to the specification's default policy.
+        if prefer_cpu() {
+            // Use the largest size sampled in P3 as a conservative CPU-first window.
+            // This is a policy for multicore Apple Silicon, not a measured crossover.
             return Ok(Self {
-                bytes: M5_PRO_MEASURED_MAX + 1,
-                simd_reason: "Apple M5 Pro default: SIMD through 4 GiB from P3 measurements",
-                metal_reason: "above Apple M5 Pro calibration range; default 64 MiB threshold reached with unified-memory Metal",
+                bytes: MULTICORE_SIMD_MAX + 1,
+                simd_reason: "multicore Apple Silicon: SIMD through 4 GiB",
+                metal_reason: "above multicore Apple Silicon SIMD range with unified-memory Metal",
             });
         }
         Ok(Self {
@@ -85,27 +94,10 @@ impl AdaptiveDispatcher {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn host_is_m5_pro() -> bool {
-    let mut brand = [0u8; 128];
-    let mut len = brand.len();
-    // SAFETY: The key is NUL-terminated, the output buffer is writable for
-    // the supplied length, and a null new-value pointer makes this read-only.
-    let code = unsafe {
-        libc::sysctlbyname(
-            c"machdep.cpu.brand_string".as_ptr(),
-            brand.as_mut_ptr().cast(),
-            &mut len,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    code == 0 && brand.get(..len) == Some(b"Apple M5 Pro\0")
-}
-
-#[cfg(not(target_os = "macos"))]
-fn host_is_m5_pro() -> bool {
-    false
+fn prefer_multicore_simd(apple_silicon: bool, available: usize, requested: usize) -> bool {
+    // Four 16 MiB macro-chunks can be scanned concurrently at the usual
+    // 64 MiB GPU threshold. Respect CPU limits and explicitly smaller pools.
+    apple_silicon && available >= 4 && (requested == 0 || requested >= 4)
 }
 
 #[cfg(test)]
@@ -114,7 +106,20 @@ mod tests {
     use prism_core::{ChunkKernel, PrismError};
 
     #[test]
-    fn auto_calibration_stops_at_last_measured_byte() {
+    fn multicore_policy_respects_available_and_requested_workers() {
+        for (apple, available, requested, expected) in [
+            (true, 8, 0, true),
+            (true, 4, 4, true),
+            (true, 3, 8, false),
+            (true, 8, 2, false),
+            (false, 16, 0, false),
+        ] {
+            assert_eq!(prefer_multicore_simd(apple, available, requested), expected);
+        }
+    }
+
+    #[test]
+    fn multicore_policy_stops_after_four_gib() {
         let calibrated = AdaptiveDispatcher::resolve(None, || true).unwrap();
         let standard = AdaptiveDispatcher::resolve(None, || false).unwrap();
         for bytes in [0, 16 << 20, 64 << 20, 256 << 20, 1 << 30, 4u64 << 30] {

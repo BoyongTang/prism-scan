@@ -13,13 +13,13 @@ help_command	Help voor een opdracht weergeven
 version	Versie weergeven
 lang	Taal voor help en diagnostiek
 languages	Ondersteunde talen
-path	Invoerbestand. Gebruik - of laat het pad weg voor standaardinvoer.
+path	Invoerpaden op volgorde (.gz en .zst). Gebruik - of laat de paden weg voor standaardinvoer.
 query_expr	Query-expressie om records te filteren of te aggregeren
 output	Doelbestand voor de gegenereerde NDJSON
 target_bytes	Uitvoergrootte in bytes of binaire eenheden zoals 64K, 4MiB of 1GiB
 seed	Decimale of hexadecimale startwaarde voor SplitMix64
 dirty_ratio	Kans op een onbeschermde LF binnen een tekenreeks tussen aanhalingstekens
-gpu_threshold	Minimale bestandsgrootte in MiB om een GPU te proberen. 0 probeert altijd. Standaard 64 MiB. Apple M5 Pro gebruikt SIMD tot en met 4 GiB.
+gpu_threshold	Minimale bestandsgrootte voor GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Gewenste fysieke blokgrootte in MiB
 engine	Rekenbackend. auto gebruikt CPU SIMD voor standaardinvoer en kiest hardware op bestandsgrootte.
 batch_mb	GPU-batchlimiet in MiB (standaard 256 voor Metal, 32 voor wgpu)
@@ -41,7 +41,7 @@ bad_size	Geef een niet-negatief geheel getal, eventueel met binaire eenheid K, M
 bad_seed	Geef een decimale of hexadecimale 64-bits startwaarde zonder teken.
 bad_ratio	Geef een eindige kans tussen 0 en 1.
 bad_integer	Geef een niet-negatief geheel getal binnen het toegestane bereik.
-stdin_gpu	GPU-engines vereisen een geheugenafbeelding van een bestand. Gebruik auto of simd voor standaardinvoer.
+stdin_gpu	GPU vereist een bestand dat in het geheugen is afgebeeld. Gebruik auto of simd voor stromen.
 invalid_page	Ongeldige systeempaginagrootte
 invalid_chunk	Ongeldige blokgrootte voor het gekozen raster
 size_overflow	Grootte overschrijdt de ondersteunde adresruimte
@@ -57,7 +57,6 @@ allocation	Geheugentoewijzing mislukt
 operation_failed	Bewerking mislukt
 query_error	Queryfout in kolom {column}: {detail}
 query_empty	Lege query
-query_agg	count of stats(.path) verwacht
 query_trailing	Onverwachte invoer aan het einde
 query_complex	De query is te complex
 query_op	Vergelijkingsoperator verwacht
@@ -83,7 +82,6 @@ route_simd	SIMD expliciet gekozen
 route_metal	Metal expliciet gekozen
 route_wgpu	wgpu/WGSL expliciet gekozen
 route_small	Invoer kleiner dan de GPU-drempel
-route_m5	Apple M5 Pro gebruikt SIMD tot de gemeten grens van 4 GiB
 route_large	GPU-drempel bereikt met geschikte hardware
 route_cpu	Geen geschikte GPU. CPU SIMD wordt gebruikt
 route_stdin	Standaardinvoer wordt verwerkt met CPU-werkthreads
@@ -129,3 +127,7 @@ field_threads	Gevraagde CPU-threads
 field_repeat	Getimede scans
 field_batch	Limiet voor GPU-batches (MiB)
 positive_integer	Voer een positief geheel getal in.
+limit	Stop na in totaal N overeenkomende records uit alle invoer, vóór de aggregatie.
+route_stream	CPU verwerkt de gedecomprimeerde stroom
+route_multi	Backend per invoer gekozen
+projection_duplicate	Dubbele naam voor uitvoerveld

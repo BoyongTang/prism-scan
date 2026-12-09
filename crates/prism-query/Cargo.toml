@@ -4,11 +4,17 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Streaming NDJSON query planning, evaluation, and aggregation"
+repository.workspace = true
+keywords.workspace = true
+categories = ["text-processing", "parsing"]
 
 [lints]
 workspace = true
 
 [dependencies]
+memchr = "2"
+smallvec = "1"
 prism-core.workspace = true
 prism-hal-metal.workspace = true
 prism-hal-simd.workspace = true

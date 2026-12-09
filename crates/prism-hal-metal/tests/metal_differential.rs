@@ -31,7 +31,12 @@ mod gpu {
     const BATCH: usize = 256 * 1024 * 1024;
 
     fn hardware() -> Option<MetalEngine> {
-        MetalEngine::is_available().then(|| {
+        let available = MetalEngine::is_available();
+        assert!(
+            available || std::env::var("PRISM_REQUIRE_METAL").as_deref() != Ok("1"),
+            "native Metal device required"
+        );
+        available.then(|| {
             MetalEngine::new()
                 .expect("Metal device found but the GPU pipeline failed to initialize")
         })
@@ -107,6 +112,24 @@ mod gpu {
                 assert_eq!(stats.clean_quotes, u64::from(open));
                 assert_eq!(stats.structural_chars, if open { 1 } else { 2 });
                 assert_eq!(stats.record_newlines, if open { 0 } else { 2 });
+            }
+        }
+    }
+
+    #[test]
+    fn hundreds_of_propagating_tiles_keep_their_entry_carry() {
+        let Some(engine) = hardware() else { return };
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("propagating-tiles");
+        let mut data = vec![b'\\'; 512 * TILE];
+        data.extend_from_slice(b"\"}\n");
+        for odd in [false, true] {
+            data[0] = if odd { b'x' } else { b'\\' };
+            fs::write(&path, &data).unwrap();
+            for batch in [32 * TILE, 512 * TILE] {
+                let stats = four_way(&engine, &path, 32 * TILE, batch);
+                assert_eq!(stats.clean_quotes, u64::from(!odd));
+                assert_eq!(stats.record_newlines, u64::from(odd));
             }
         }
     }

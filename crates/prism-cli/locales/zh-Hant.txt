@@ -13,13 +13,13 @@ help_command	顯示指定命令的幫助
 version	顯示版本
 lang	幫助和診斷訊息的語言
 languages	支援的語言
-path	輸入檔案。省略路徑或使用 - 可讀取標準輸入。
+path	依序處理輸入路徑，支援 .gz 與 .zst。省略路徑或使用 - 可讀取標準輸入。
 query_expr	用於篩選或聚合記錄的查詢表達式
 output	生成的 NDJSON 檔案的保存路徑
 target_bytes	輸出大小，單位為位元組，也可寫作 64K、4MiB 或 1GiB
 seed	十進位或十六進位 SplitMix64 種子
 dirty_ratio	引號內出現未跳脫換行符 LF 的概率
-gpu_threshold	嘗試硬體 GPU 的最小檔案大小（MiB），0 表示總是嘗試。預設為 64 MiB。Apple M5 Pro 在 4 GiB 以內使用 SIMD。
+gpu_threshold	嘗試 GPU 的最小檔案大小 (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	實體區塊的目標大小（MiB）
 engine	運算後端。auto 對標準輸入使用 CPU SIMD，對檔案按大小選擇硬體。
 batch_mb	GPU 批次上限（MiB），Metal 預設 256，wgpu 預設 32
@@ -41,7 +41,7 @@ bad_size	請輸入非負整數，可附加二進位大小後置單位 K、M 或 
 bad_seed	請輸入十進位或十六進位的 64 位元無號種子。
 bad_ratio	請輸入 0 到 1 之間的有限概率值。
 bad_integer	請輸入允許範圍內的非負整數。
-stdin_gpu	GPU 引擎需要映射檔案。讀取標準輸入時請使用 auto 或 simd。
+stdin_gpu	GPU 引擎需要記憶體映射檔案。串流輸入請使用 auto 或 simd。
 invalid_page	系統分頁大小無效
 invalid_chunk	區塊大小與請求的網格不相符
 size_overflow	大小超出可用位址空間
@@ -57,7 +57,6 @@ allocation	無法分配記憶體
 operation_failed	操作失敗
 query_error	查詢第 {column} 列出錯：{detail}
 query_empty	查詢為空
-query_agg	應為 count 或 stats(.path)
 query_trailing	末尾有多餘輸入
 query_complex	查詢複雜度超過上限
 query_op	應為比較運算子
@@ -83,7 +82,6 @@ route_simd	已明確選擇 SIMD
 route_metal	已明確選擇 Metal
 route_wgpu	已明確選擇 wgpu/WGSL
 route_small	輸入小於 GPU 門檻
-route_m5	Apple M5 Pro 在已測的 4 GiB 範圍內使用 SIMD
 route_large	輸入達到 GPU 門檻且有合適的硬體
 route_cpu	未找到合適的硬體 GPU，使用 CPU SIMD
 route_stdin	使用 CPU 工作執行緒處理標準輸入流
@@ -129,3 +127,7 @@ field_threads	要求的 CPU 工作執行緒數
 field_repeat	計時掃描次數
 field_batch	GPU 批次上限（MiB）
 positive_integer	請輸入正整數。
+limit	全部輸入合計符合 N 筆後停止，再彙總這些紀錄。
+route_stream	使用 CPU 工作執行緒處理解壓縮後的資料流
+route_multi	依輸入選擇後端
+projection_duplicate	投影的輸出欄位名稱重複

@@ -13,13 +13,13 @@ help_command	Mostrar a ajuda de um comando
 version	Mostrar a versão
 lang	Idioma da ajuda e dos diagnósticos
 languages	Idiomas disponíveis
-path	Arquivo de entrada. Omita o caminho ou use - para ler da entrada padrão.
+path	Caminhos de entrada por ordem (.gz e .zst). Para a entrada padrão, use - ou omita os caminhos.
 query_expr	Expressão de consulta para filtrar ou agregar registros
 output	Caminho de destino do arquivo NDJSON gerado
 target_bytes	Tamanho de saída em bytes ou unidades binárias, como 64K, 4MiB ou 1GiB
 seed	Semente do SplitMix64 em decimal ou hexadecimal
 dirty_ratio	Probabilidade de uma quebra de linha LF sem escape em uma string entre aspas
-gpu_threshold	Tamanho mínimo do arquivo em MiB para tentar usar uma GPU física (0 para qualquer tamanho). O padrão é 64 MiB. No Apple M5 Pro, o SIMD é usado até 4 GiB inclusive.
+gpu_threshold	Tamanho mínimo do arquivo para a GPU (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	Tamanho pretendido dos blocos físicos em MiB
 engine	Motor de cálculo. O modo auto usa SIMD da CPU para a entrada padrão e escolhe o hardware conforme o tamanho do arquivo.
 batch_mb	Limite do lote na GPU em MiB (padrão de 256 para Metal e 32 para wgpu)
@@ -41,7 +41,7 @@ bad_size	Use um inteiro não negativo, opcionalmente seguido do sufixo binário 
 bad_seed	Use uma semente de 64 bits sem sinal em decimal ou hexadecimal.
 bad_ratio	Use uma probabilidade finita entre 0 e 1.
 bad_integer	Use um inteiro não negativo dentro do intervalo permitido.
-stdin_gpu	Os motores de GPU exigem um arquivo mapeado na memória. Para a entrada padrão, use auto ou simd.
+stdin_gpu	A GPU requer um arquivo mapeado em memória. Para fluxos, use auto ou simd.
 invalid_page	Tamanho de página do sistema inválido
 invalid_chunk	Tamanho de bloco inválido para a grade solicitada
 size_overflow	O tamanho excede o espaço de endereçamento disponível
@@ -57,7 +57,6 @@ allocation	Falha na alocação de memória
 operation_failed	Falha na operação
 query_error	Erro na consulta na coluna {column}: {detail}
 query_empty	Consulta vazia
-query_agg	Esperava-se count ou stats(.path)
 query_trailing	Conteúdo inesperado no final da consulta
 query_complex	A consulta excedeu o limite de complexidade
 query_op	Esperava-se um operador de comparação
@@ -83,7 +82,6 @@ route_simd	SIMD solicitado explicitamente
 route_metal	Metal solicitado explicitamente
 route_wgpu	wgpu/WGSL solicitado explicitamente
 route_small	Entrada abaixo do limite da GPU
-route_m5	No Apple M5 Pro, o SIMD é usado na faixa medida de até 4 GiB
 route_large	Limite da GPU atingido com hardware adequado disponível
 route_cpu	Nenhuma GPU física adequada disponível. Usando SIMD da CPU.
 route_stdin	Leitura em fluxo da entrada padrão com threads da CPU
@@ -129,3 +127,7 @@ field_threads	Threads de CPU solicitadas
 field_repeat	Varreduras cronometradas
 field_batch	Limite do lote de GPU (MiB)
 positive_integer	Introduza um inteiro positivo.
+limit	Parar após um total de N registros correspondentes em todas as entradas, antes da agregação.
+route_stream	A CPU processa o fluxo descomprimido
+route_multi	Motor selecionado por entrada
+projection_duplicate	Nome de campo de saída duplicado

@@ -13,13 +13,13 @@ help_command	指定したコマンドのヘルプを表示
 version	バージョンを表示
 lang	ヘルプと診断の言語
 languages	対応言語
-path	入力ファイル。パスの省略または - で標準入力を読みます。
+path	入力パスを指定順に処理します（.gz、.zst 対応）。省略または - で標準入力を読みます。
 query_expr	レコードの抽出または集計に使うクエリ式
 output	生成する NDJSON ファイルの出力先
 target_bytes	出力サイズ。バイト数または 64K、4MiB、1GiB などの二進単位で指定
 seed	十進数または十六進数の SplitMix64 シード
 dirty_ratio	引用符内にエスケープされていない LF を生成する確率
-gpu_threshold	GPU を試す最小ファイルサイズ（MiB）。0 で常に試します。既定は 64 MiB。Apple M5 Pro は 4 GiB まで SIMD を使います。
+gpu_threshold	GPU を試す最小ファイルサイズ (MiB; 0 → GPU; 64 MiB / Apple Silicon ≥4 CPU: >4 GiB)
 chunk_mb	物理チャンクの目標サイズ（MiB）
 engine	計算バックエンド。auto は標準入力に CPU SIMD を使い、ファイルはサイズに応じて選択します。
 batch_mb	GPU バッチ上限（MiB）。既定は Metal が 256、wgpu が 32
@@ -41,7 +41,7 @@ bad_size	非負整数を指定してください。二進単位 K、M、G を付
 bad_seed	十進数または十六進数で符号なし 64 ビットのシードを指定してください。
 bad_ratio	0 以上 1 以下の有限の確率を指定してください。
 bad_integer	範囲内の非負整数を指定してください。
-stdin_gpu	GPU にはマッピングされたファイルが必要です。標準入力では auto または simd を指定してください。
+stdin_gpu	GPU にはメモリマップされたファイルが必要です。ストリームには auto または simd を指定してください。
 invalid_page	システムのページサイズが無効です
 invalid_chunk	指定された格子に対してチャンクサイズが無効です
 size_overflow	アドレス空間に収まらないサイズです
@@ -57,7 +57,6 @@ allocation	メモリを確保できません
 operation_failed	操作に失敗しました
 query_error	クエリの {column} 列目でエラー：{detail}
 query_empty	クエリが空です
-query_agg	count または stats(.path) が必要です
 query_trailing	末尾に予期しない入力があります
 query_complex	クエリの複雑さが上限を超えました
 query_op	比較演算子が必要です
@@ -83,7 +82,6 @@ route_simd	SIMD を明示的に指定
 route_metal	Metal を明示的に指定
 route_wgpu	wgpu/WGSL を明示的に指定
 route_small	入力が GPU のしきい値未満
-route_m5	Apple M5 Pro は計測済みの 4 GiB まで SIMD を使用
 route_large	GPU のしきい値に達し、適切なハードウェアを検出
 route_cpu	適切な GPU がないため CPU SIMD を使用
 route_stdin	CPU ワーカーで標準入力をストリーム処理
@@ -129,3 +127,7 @@ field_threads	指定 CPU ワーカー数
 field_repeat	計測スキャン回数
 field_batch	GPU バッチ上限（MiB）
 positive_integer	正の整数を入力してください。
+limit	全入力で合計 N 件一致した時点で読み取りを終了し、その範囲で集計します。
+route_stream	展開したストリームを CPU で処理
+route_multi	入力ごとにバックエンドを選択
+projection_duplicate	出力フィールド名が重複しています

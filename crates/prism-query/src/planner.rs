@@ -1,4 +1,4 @@
-use crate::ast::{Expr, Literal, Op, Predicate, Query};
+use crate::ast::{Expr, Literal, Op, Predicate, Query, Segment};
 
 /// ASCII needles guaranteed to occur in a matching record whose spelling has
 /// no JSON escapes. Hardware always admits an escape-containing tile, and the
@@ -29,7 +29,9 @@ fn required(expr: &Expr) -> Vec<Vec<u8>> {
                 Predicate::Raw(s) => literal_anchor(&mut out, s, false),
                 Predicate::Exists(path) | Predicate::Compare(path, _, _) => {
                     for key in path {
-                        literal_anchor(&mut out, key, true);
+                        if let Segment::Key(key) = key {
+                            literal_anchor(&mut out, key, true);
+                        }
                     }
                     if let Predicate::Compare(_, op @ (Op::Eq | Op::Contains), Literal::String(s)) =
                         p
@@ -41,6 +43,41 @@ fn required(expr: &Expr) -> Vec<Vec<u8>> {
             out
         }
     }
+}
+
+/// Select a mandatory value literal for the row-level sieve. Field names alone
+/// usually appear in every log row and are deliberately excluded here.
+pub(crate) fn row_needle(query: &Query) -> Option<Vec<u8>> {
+    fn literals(expr: &Expr) -> Vec<Vec<u8>> {
+        match expr {
+            Expr::Pred(Predicate::Compare(_, op @ (Op::Eq | Op::Contains), Literal::String(s)))
+                if !s.is_empty() && s.bytes().all(|b| b >= 32 && !matches!(b, b'\\' | b'"')) =>
+            {
+                let bytes = if *op == Op::Eq {
+                    format!("\"{s}\"").into_bytes()
+                } else {
+                    s.as_bytes().to_vec()
+                };
+                vec![bytes]
+            }
+            Expr::Pred(Predicate::Raw(s)) if !s.is_empty() => vec![s.as_bytes().to_vec()],
+            Expr::And(a, b) => {
+                let mut v = literals(a);
+                v.extend(literals(b));
+                v
+            }
+            Expr::Or(a, b) => {
+                let mut v = literals(a);
+                let rhs = literals(b);
+                v.retain(|n| rhs.contains(n));
+                v
+            }
+            _ => Vec::new(),
+        }
+    }
+    literals(query.filter.as_ref()?)
+        .into_iter()
+        .max_by_key(Vec::len)
 }
 
 fn literal_anchor(out: &mut Vec<Vec<u8>>, s: &str, quoted: bool) {
