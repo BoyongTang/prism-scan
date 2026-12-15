@@ -66,8 +66,10 @@ fn resolve_escapes_32(bs:u32, incoming:u32) -> vec2<u32> {
 }
 
 fn transfer(bs:vec2<u32>) -> u32 {
-    let mid=resolve_escapes_32(bs.x,0u).y;
-    let gen=resolve_escapes_32(bs.y,mid).y;
+    // A full high half contributes an even 32 backslashes, so only the
+    // preceding half decides suffix parity. A full lane propagates its input.
+    let suffix=select(bs.y,bs.x,bs.y==0xffffffffu);
+    let gen=countLeadingZeros(~suffix)&1u;
     let prop=u32(all(bs==vec2<u32>(0xffffffffu)));
     return gen | (prop<<1u);
 }
@@ -126,7 +128,13 @@ fn find_anchors(first_word:u32, tile_start:u32, slashes:bool) -> u32 {
         let repeated=anchor_byte(i,pivot)*0x01010101u;
         var found=false;
         for (var w=first_word; w<first_word+32u && !found; w++) {
-            var starts=zero_bytes(input_words[w]^repeated);
+            let word=input_words[w];
+            var starts=zero_bytes(word^repeated);
+            if (pivot!=0u) {
+                // Confirm the preceding quote in-register, except at byte
+                // zero where the predecessor belongs to the previous word.
+                starts &= (zero_bytes(word^0x22222222u)<<8u)|0x80u;
+            }
             while (starts!=0u && !found) {
                 let pos=w*4u+(firstTrailingBit(starts)>>3u);
                 starts &= starts-1u;

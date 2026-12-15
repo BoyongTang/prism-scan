@@ -142,6 +142,11 @@ pub(crate) fn vector_tile(
             // whose confirmation straddles two words within this tile.
             let pivot = usize::from(a.len() > 1 && a[0] == b'"');
             let mut hits = equal(block, a[pivot]) & valid;
+            if pivot != 0 {
+                // The payload must immediately follow a quote. Keep lane
+                // zero for exact confirmation against the preceding word.
+                hits &= (masks.quote << 1) | 1;
+            }
             while hits != 0 {
                 let pos = word * 64 + hits.trailing_zeros() as usize;
                 hits &= hits - 1;

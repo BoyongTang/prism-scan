@@ -247,9 +247,11 @@ kernel void sieve_tiles_kernel(device const uchar *input [[buffer(0)]],
         uint len = args.lengths[a];
         uint pivot = uint(len > 1 && args.bytes[a][0] == '"');
         ulong splat = 0x0101010101010101ul * ulong(args.bytes[a][pivot]);
+        // Keep the first byte for a quote in the previous 64-byte lane.
+        ulong eligible = pivot ? ((w.masks.quote << 1) | 1ul) : ~0ul;
         bool matched = len == 0;
         for (uint i = 0; i < 8 && !matched; ++i) {
-            ulong candidates = pack_eight(zero_bytes(words[i] ^ splat));
+            ulong candidates = pack_eight(zero_bytes(words[i] ^ splat)) & (eligible >> (i * 8));
             while (candidates && !matched) {
                 uint pos = tid * 64 + i * 8 + uint(ctz(candidates));
                 candidates &= candidates - 1;
