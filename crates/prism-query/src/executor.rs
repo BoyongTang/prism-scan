@@ -14,7 +14,6 @@ use rayon::ThreadPool;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::ops::Range;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -198,118 +197,9 @@ fn project_value(out: &mut Vec<u8>, bytes: &[u8]) {
     }
 }
 
-type Filled = io::Result<(Vec<u8>, usize)>;
-
-struct ReaderQueue {
-    recycle: Receiver<Vec<u8>>,
-    ready: SyncSender<Filled>,
-}
-
-struct ConsumerQueue {
-    release: SyncSender<Vec<u8>>,
-    filled: Receiver<Filled>,
-}
-
-fn double_buffers() -> (ReaderQueue, ConsumerQueue) {
-    let (release, recycle) = sync_channel(2);
-    let (ready, filled) = sync_channel(1);
-    for _ in 0..2 {
-        release
-            .send(vec![0; WINDOW_BYTES])
-            .expect("live reader channel");
-    }
-    (
-        ReaderQueue { recycle, ready },
-        ConsumerQueue { release, filled },
-    )
-}
-
-impl ReaderQueue {
-    fn fill(self, mut input: impl Read, mut target: usize) {
-        while let Ok(mut buf) = self.recycle.recv() {
-            let mut len = 0;
-            while len < target {
-                match input.read(&mut buf[len..target]) {
-                    Ok(0) => break,
-                    Ok(n) => len += n,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => {
-                        // Deliver decoded bytes before the error. A matching record
-                        // in that prefix can satisfy --limit before a damaged frame.
-                        if len != 0 && self.ready.send(Ok((buf, len))).is_err() {
-                            return;
-                        }
-                        let _ = self.ready.send(Err(e));
-                        return;
-                    }
-                }
-            }
-            if len == 0 || self.ready.send(Ok((buf, len))).is_err() || len < target {
-                break;
-            }
-            target = (target * 2).min(WINDOW_BYTES);
-        }
-    }
-}
-
-impl ConsumerQueue {
-    fn drain(
-        self,
-        mut consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-    ) -> Result<(), PrismError> {
-        for result in self.filled {
-            let (buf, len) = result?;
-            if !consume(&buf[..len])? {
-                break;
-            }
-            let _ = self.release.send(buf);
-        }
-        Ok(())
-    }
-}
-
-// Dropping the queues cancels even a producer blocked on a full result channel.
-// Join the finite reader so successive files never accumulate decoding threads.
-fn buffered_windows(
-    input: impl Read + Send,
-    first_window: usize,
-    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-) -> Result<(), PrismError> {
-    let (reader, consumer) = double_buffers();
-    std::thread::scope(|scope| {
-        scope.spawn(move || reader.fill(input, first_window));
-        consumer.drain(consume)
-    })
-}
-
-/// Fill two reusable buffers. Returning a buffer signals that all row references
-/// into it have been consumed. A borrowed reader is joined before returning.
-pub fn stream_windows(
-    input: impl Read + Send,
-    mut consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
-) -> Result<(), PrismError> {
-    buffered_windows(input, WINDOW_BYTES, |data| {
-        consume(data)?;
-        Ok(true)
-    })
-}
-
-/// The CLI owns stdin for the rest of its lifetime. A downstream pipe can
-/// close while the reader is blocked in an OS read waiting for more input.
-/// Drop both queues on error and let the CLI exit without waiting for that read.
-fn owned_windows(
-    input: impl Read + Send + 'static,
-    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-) -> Result<(), PrismError> {
-    let (reader, consumer) = double_buffers();
-    let handle = std::thread::Builder::new()
-        .name("prism-stdin".into())
-        .spawn(move || reader.fill(input, WINDOW_BYTES))?;
-    consumer.drain(consume)?;
-    handle
-        .join()
-        .map_err(|_| PrismError::Invariant("stdin reader panicked"))
-}
+mod windows;
+use windows::owned_windows;
+pub use windows::{stream_windows, StreamBuffers};
 
 /// Bounded reverse walks keep a long run of backslashes linear even when it
 /// spans the entire window. Each boundary bit is independent scan input.
@@ -358,7 +248,7 @@ fn sieve_window(
     if !cpu.is_empty() {
         let incoming = tiles.last().map_or(incoming, |t| t.outgoing_escape);
         let scalar = matches!(backend, QueryBackend::Scalar);
-        if cpu.len() <= TILE_BYTES || !tiles.is_empty() {
+        if cpu.len() <= 2 * TILE_BYTES || !tiles.is_empty() {
             let mut carry = incoming;
             for slice in cpu.chunks(TILE_BYTES) {
                 let tile = sieve_tile(slice, carry, anchors, scalar);
@@ -653,7 +543,10 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         // Amortize the ordered join over several jobs per worker. Limit and
         // projection batches cover at most 2 MiB of tiles. Reduce the width
         // for wide projections as their output keys repeat on every match.
-        let width = if self.limit - self.stats.matched_records < data.len() as u64
+        let width = if data.len() <= 2 * TILE_BYTES {
+            // Avoid a round trip to the pool for one or two short tiles.
+            1
+        } else if self.limit - self.stats.matched_records < data.len() as u64
             || matches!(query.query.agg, Some(AggSpec::Project(_)))
         {
             let workers = self
@@ -753,6 +646,7 @@ impl<W: Write> Write for FileOutput<'_, W> {
 /// reset at each source boundary. Aggregates are written once by finish.
 pub struct QuerySession<'q> {
     query: Prepared<'q>,
+    buffers: StreamBuffers,
     total: QueryStats,
     limit: Option<u64>,
     trailing: bool,
@@ -762,6 +656,7 @@ impl<'q> QuerySession<'q> {
     pub fn new(query: &'q Query, limit: Option<u64>, profile: bool) -> Self {
         Self {
             query: Prepared::new(query),
+            buffers: StreamBuffers::default(),
             limit,
             trailing: false,
             total: QueryStats {
@@ -835,7 +730,7 @@ impl<'q> QuerySession<'q> {
         scalar: bool,
         pool: Option<&ThreadPool>,
         out: &mut impl Write,
-        pump: impl FnOnce(&mut ConsumeWindow<'_>) -> Result<(), PrismError>,
+        pump: impl FnOnce(&mut StreamBuffers, &mut ConsumeWindow<'_>) -> Result<(), PrismError>,
     ) -> Result<(), PrismError> {
         if self.is_full() {
             return Ok(());
@@ -853,7 +748,7 @@ impl<'q> QuerySession<'q> {
             trailing: &mut self.trailing,
         };
         let mut carry = Vec::new();
-        pump(&mut |data| {
+        pump(&mut self.buffers, &mut |data| {
             let start = pipe.window(data, 0..data.len(), 0, &mut carry, &mut out)?;
             if pipe.stats.matched_records == pipe.limit {
                 carry.clear();
@@ -881,8 +776,8 @@ impl<'q> QuerySession<'q> {
         } else {
             WINDOW_BYTES
         };
-        self.windows(scalar, pool, out, |consume| {
-            buffered_windows(input, first_window, consume)
+        self.windows(scalar, pool, out, |buffers, consume| {
+            buffers.run(input, first_window, consume)
         })
     }
 
@@ -894,11 +789,11 @@ impl<'q> QuerySession<'q> {
         out: &mut impl Write,
     ) -> Result<(), PrismError> {
         let limited = self.limit.is_some();
-        self.windows(scalar, pool, out, |consume| {
+        self.windows(scalar, pool, out, |buffers, consume| {
             if limited {
                 read_until(input, consume)
             } else {
-                buffered_windows(input, WINDOW_BYTES, consume)
+                buffers.run(input, WINDOW_BYTES, consume)
             }
         })
     }
@@ -910,7 +805,7 @@ impl<'q> QuerySession<'q> {
         out: &mut impl Write,
     ) -> Result<(), PrismError> {
         let limited = self.limit.is_some();
-        self.windows(scalar, pool, out, |consume| {
+        self.windows(scalar, pool, out, |_, consume| {
             if limited {
                 read_until(input, consume)
             } else {
@@ -1119,7 +1014,7 @@ mod tests {
         let mut session = QuerySession::new(&query, Some(1), false);
         let mut out = Vec::new();
         session
-            .windows(false, Some(&pool), &mut out, |consume| {
+            .windows(false, Some(&pool), &mut out, |_, consume| {
                 consume(&data).map(|_| ())
             })
             .unwrap();
@@ -1157,7 +1052,7 @@ mod tests {
         let mut writer = TimedWriter::default();
         let mut session = QuerySession::new(&query, None, true);
         session
-            .windows(false, None, &mut writer, |consume| {
+            .windows(false, None, &mut writer, |_, consume| {
                 consume(left)?;
                 consume(right).map(|_| ())
             })

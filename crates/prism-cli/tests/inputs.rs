@@ -123,6 +123,53 @@ fn piped(args: &[&str], data: &[u8]) -> Output {
 }
 
 #[test]
+fn rotated_stream_buffers_preserve_boundaries_across_frames_and_window_sizes() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.gz");
+    let b = dir.path().join("b.zst");
+    let c = dir.path().join("c.gz");
+    let mut data = b"{\"id\":1,\"s\":\"".to_vec();
+    // The last slash of the first decoded window escapes the next quote.
+    data.resize(prism_query::executor::WINDOW_BYTES - 1, b'x');
+    data.extend_from_slice(b"\\\"end\"}\n{\"id\":2}");
+    fs::write(&a, gzip(&data)).unwrap();
+    fs::write(&b, zstd(b"{\"id\":3}\n")).unwrap();
+    fs::write(&c, gzip(b"{\"id\":4}")).unwrap();
+    let files = [&a, &b, &c];
+    let scan = ok(cli()
+        .args([
+            "scan",
+            "--verify-oracle",
+            "--json",
+            "--repeat",
+            "2",
+            "--threads",
+            "3",
+        ])
+        .args(files));
+    let reports = std::str::from_utf8(&scan.stdout)
+        .unwrap()
+        .lines()
+        .collect::<Vec<_>>();
+    assert_eq!(reports.len(), files.len());
+    for (report, records) in reports.iter().zip([2, 1, 1]) {
+        assert!(
+            report.contains(&format!("\"records\":{records},")),
+            "{report}"
+        );
+        assert!(report.contains("\"oracle_verified\":true"), "{report}");
+    }
+    let query = ok(cli()
+        .args(["query", "select(.id)", "--stats", "--threads", "3"])
+        .args(files));
+    assert_eq!(
+        query.stdout,
+        b"{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n{\"id\":4}\n"
+    );
+    assert!(String::from_utf8_lossy(&query.stderr).contains("input_records=4 matched_records=4"));
+}
+
+#[test]
 fn detect_compression_by_magic_and_propagate_damaged_input() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("unnamed");

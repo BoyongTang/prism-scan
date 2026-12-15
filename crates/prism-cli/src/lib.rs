@@ -476,6 +476,7 @@ fn require_cpu_stream(engine: Engine) -> Result<(), Box<dyn Error>> {
 }
 
 fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
+    let mut streams = streaming::Scanner::default();
     let mut backends = FileBackends::new(
         args.engine,
         args.threads,
@@ -491,7 +492,7 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
             input::Input::Mapped(mmap) => scan_mapped(args, &mut backends, &mmap, begin, label)?,
             input::Input::Stream { reader, source, .. } => {
                 require_cpu_stream(args.engine)?;
-                streaming::scan(args, reader, source, label, &path)?
+                streams.scan(args, reader, source, label, &path)?
             }
         };
         if status != 0 {
@@ -595,7 +596,7 @@ fn scan_mapped(
     Ok(0)
 }
 
-fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {
+fn worker_count(threads: usize) -> Result<usize, PrismError> {
     let count = if threads == 0 {
         std::thread::available_parallelism()?.get()
     } else {
@@ -604,8 +605,12 @@ fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {
     if count > rayon::max_num_threads() {
         return Err(PrismError::ThreadPool("thread limit exceeded".into()));
     }
+    Ok(count)
+}
+
+fn worker_pool(threads: usize) -> Result<ThreadPool, PrismError> {
     ThreadPoolBuilder::new()
-        .num_threads(count)
+        .num_threads(worker_count(threads)?)
         .build()
         .map_err(|e| PrismError::ThreadPool(e.to_string()))
 }
