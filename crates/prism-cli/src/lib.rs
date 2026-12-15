@@ -489,7 +489,10 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
         let begin = Instant::now();
         let label = multiple.then_some(path.as_path());
         let status = match open_input(&path, args.engine)? {
-            input::Input::Mapped(mmap) => scan_mapped(args, &mut backends, &mmap, begin, label)?,
+            input::Input::Plain(file) => {
+                let input = file.map(&path, &mut backends, begin)?;
+                scan_mapped(args, input, begin, label)?
+            }
             input::Input::Stream { reader, source, .. } => {
                 require_cpu_stream(args.engine)?;
                 streams.scan(args, reader, source, label, &path)?
@@ -504,19 +507,22 @@ fn scan_file(args: &ScanArgs) -> Result<ExitCode, Box<dyn Error>> {
 
 fn scan_mapped(
     args: &ScanArgs,
-    backends: &mut FileBackends,
-    mmap: &MmapFile,
+    input: input::MappedInput<'_>,
     start: Instant,
     label: Option<&Path>,
 ) -> Result<u8, Box<dyn Error>> {
-    let map_time = start.elapsed();
+    let input::MappedInput {
+        ref mmap,
+        backend,
+        reason: selection_reason,
+        map_time,
+    } = input;
     let chunk_bytes = args
         .chunk_mb
         .checked_mul(MIB)
         .ok_or("chunk size exceeds address space")?;
     let buf = mmap.as_slice();
     let plan = ChunkPlan::build(buf, mmap.page_size(), chunk_bytes)?;
-    let (backend, selection_reason) = backends.select(buf.len())?;
     let batch_bytes = backend.batch_bytes(args.batch_mb)?;
     let workers = backend.host_threads(&plan)?;
     let mut panel = Panel::default();
@@ -645,10 +651,15 @@ fn run_query(args: &QueryArgs) -> Result<ExitCode, Box<dyn Error>> {
         let path = entry?;
         let begin = Instant::now();
         match open_input(&path, args.engine)? {
-            input::Input::Mapped(file) => {
-                *panel.mmap.get_or_insert(Duration::ZERO) += begin.elapsed();
+            input::Input::Plain(plain) => {
+                let input::MappedInput {
+                    mmap: file,
+                    backend: selected,
+                    reason,
+                    map_time,
+                } = plain.map(&path, &mut backends, begin)?;
+                *panel.mmap.get_or_insert(Duration::ZERO) += map_time;
                 let len = file.as_slice().len();
-                let (selected, reason) = backends.select(len)?;
                 let batch = selected.batch_bytes(args.batch_mb)?;
                 panel.source = "mmap";
                 panel.geometry = "default_scan_grid";

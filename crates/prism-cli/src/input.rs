@@ -1,21 +1,63 @@
 //! Keep plain regular files mapped and decode compressed sources incrementally.
 //! Probing and mapping use the same open file so log rotation cannot switch the
 //! data between the two operations.
-use super::i18n::FileError;
+use super::{i18n::FileError, Backend, FileBackends};
 use prism_core::{MmapFile, PrismError};
 use std::{
+    error::Error,
     fs::File,
     io::{self, BufReader, Cursor, Read},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub(super) enum Input {
-    Mapped(MmapFile),
+    Plain(PlainFile),
     Stream {
         reader: Box<dyn Read + Send>,
         source: &'static str,
         regular_file: bool,
     },
+}
+
+pub(super) struct PlainFile {
+    file: File,
+    bytes: usize,
+}
+
+pub(super) struct MappedInput<'a> {
+    pub mmap: MmapFile,
+    pub backend: &'a Backend,
+    pub reason: &'static str,
+    pub map_time: Duration,
+}
+
+impl PlainFile {
+    pub fn map<'a>(
+        self,
+        path: &Path,
+        backends: &'a mut FileBackends,
+        start: Instant,
+    ) -> Result<MappedInput<'a>, Box<dyn Error>> {
+        // Exclude device initialization from mmap_ms. Use the probed handle
+        // even if a rotation replaced its directory entry during selection.
+        let open_time = start.elapsed();
+        let (backend, reason) = backends.select(self.bytes)?;
+        let begin = Instant::now();
+        let mmap = if cfg!(target_os = "macos") && matches!(backend, Backend::Metal(_)) {
+            MmapFile::from_file_shared(&self.file)
+        } else {
+            MmapFile::from_file(&self.file)
+        }
+        .map_err(|e| FileError::new(path, e))?;
+        mmap.advise_sequential();
+        Ok(MappedInput {
+            mmap,
+            backend,
+            reason,
+            map_time: open_time + begin.elapsed(),
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -91,7 +133,8 @@ impl Input {
             return Ok(Self::stream(io::stdin(), "stdin")?);
         }
         let mut file = File::open(path)?;
-        let regular_file = file.metadata()?.is_file();
+        let metadata = file.metadata()?;
+        let regular_file = metadata.is_file();
         if let Some(codec) = Compression::extension(path) {
             return Ok(codec.decode(file, regular_file)?);
         }
@@ -102,9 +145,9 @@ impl Input {
         if let Some(codec) = codec {
             return Ok(codec.decode(Cursor::new(prefix).chain(file), true)?);
         }
-        let mmap = MmapFile::from_file(&file)?;
-        mmap.advise_sequential();
-        Ok(Self::Mapped(mmap))
+        let bytes = usize::try_from(metadata.len())
+            .map_err(|_| PrismError::Invariant("file length exceeds address space"))?;
+        Ok(Self::Plain(PlainFile { file, bytes }))
     }
 
     fn stream(mut reader: impl Read + Send + 'static, source: &'static str) -> io::Result<Self> {
@@ -172,5 +215,44 @@ fn expand(path: &Path) -> Box<dyn Iterator<Item = PathResult> + '_> {
             }
         }
         Err(e) => Box::new(std::iter::once(Err(FileError::new(path, e)))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Engine;
+
+    #[test]
+    fn shared_mapping_is_read_only_at_offset_zero_and_handles_empty_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("input");
+        std::fs::write(&path, []).unwrap();
+        let file = File::open(&path).unwrap();
+        let empty = MmapFile::from_file_shared(&file).unwrap();
+        assert!(empty.as_slice().is_empty());
+        drop(empty);
+        let data = vec![b'z'; prism_core::detect_page_size().unwrap() + 1];
+        std::fs::write(&path, &data).unwrap();
+        let mut file = File::open(&path).unwrap();
+        file.read_exact(&mut [0; 4]).unwrap();
+        let mapped = MmapFile::from_file_shared(&file).unwrap();
+        assert_eq!(mapped.as_slice().as_ptr() as usize % mapped.page_size(), 0);
+        assert_eq!(mapped.as_slice(), data);
+    }
+
+    #[test]
+    fn mapping_after_routing_uses_the_same_file_that_was_probed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("current");
+        std::fs::write(&path, b"original\n").unwrap();
+        let Input::Plain(plain) = Input::open(&path).unwrap() else {
+            panic!("expected plain input");
+        };
+        std::fs::rename(&path, dir.path().join("rotated")).unwrap();
+        std::fs::write(&path, b"replacement\n").unwrap();
+        let mut backends = FileBackends::new(Engine::Simd, 1, None, None);
+        let input = plain.map(&path, &mut backends, Instant::now()).unwrap();
+        assert_eq!(input.mmap.as_slice(), b"original\n");
     }
 }
