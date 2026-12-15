@@ -61,17 +61,19 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn quoted(&mut self) -> Option<&'a [u8]> {
+    fn quoted(&mut self) -> Option<(&'a [u8], bool)> {
         if !self.eat(b'"') {
             return None;
         }
         let start = self.pos;
+        let mut escaped = false;
         loop {
             let byte = self.peek()?;
             self.pos += 1;
             match byte {
-                b'"' => return Some(&self.src[start..self.pos - 1]),
+                b'"' => return Some((&self.src[start..self.pos - 1], escaped)),
                 b'\\' => {
+                    escaped = true;
                     escape(self.src, &mut self.pos)?;
                 }
                 0..=31 => return None,
@@ -80,46 +82,12 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    #[inline]
     fn value(&mut self, depth: usize) -> Option<()> {
         match self.peek()? {
             b'"' => self.quoted().map(|_| ()),
             b'-' | b'0'..=b'9' => self.numeric(),
-            b'{' | b'[' => {
-                // serde_json's default recursion budget admits 127 containers.
-                if depth >= 127 {
-                    return None;
-                }
-                let object = self.eat(b'{');
-                let closing = if object {
-                    b'}'
-                } else {
-                    self.pos += 1;
-                    b']'
-                };
-                self.ws();
-                if self.eat(closing) {
-                    return Some(());
-                }
-                loop {
-                    if object {
-                        self.quoted()?;
-                        self.ws();
-                        if !self.eat(b':') {
-                            return None;
-                        }
-                        self.ws();
-                    }
-                    self.value(depth + 1)?;
-                    self.ws();
-                    if self.eat(closing) {
-                        return Some(());
-                    }
-                    if !self.eat(b',') {
-                        return None;
-                    }
-                    self.ws();
-                }
-            }
+            b'{' | b'[' => self.container(depth),
             first => {
                 let word: &[u8] = match first {
                     b't' => b"true",
@@ -133,6 +101,43 @@ impl<'a> Cursor<'a> {
                 self.pos += word.len();
                 Some(())
             }
+        }
+    }
+
+    fn container(&mut self, depth: usize) -> Option<()> {
+        // serde_json's default recursion budget admits 127 containers.
+        if depth >= 127 {
+            return None;
+        }
+        let object = self.eat(b'{');
+        let closing = if object {
+            b'}'
+        } else {
+            self.pos += 1;
+            b']'
+        };
+        self.ws();
+        if self.eat(closing) {
+            return Some(());
+        }
+        loop {
+            if object {
+                self.quoted()?;
+                self.ws();
+                if !self.eat(b':') {
+                    return None;
+                }
+                self.ws();
+            }
+            self.value(depth + 1)?;
+            self.ws();
+            if self.eat(closing) {
+                return Some(());
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+            self.ws();
         }
     }
 }
@@ -226,11 +231,15 @@ impl Iterator for Decoded<'_> {
 }
 
 fn string_eq(raw: &[u8], text: &str) -> bool {
-    raw == text.as_bytes() || (raw.contains(&b'\\') && Decoded::new(raw).eq(text.bytes()))
+    if raw.contains(&b'\\') {
+        Decoded::new(raw).eq(text.bytes())
+    } else {
+        raw == text.as_bytes()
+    }
 }
 
 fn bytes_contain(bytes: &[u8], needle: &[u8]) -> bool {
-    needle.is_empty() || bytes.windows(needle.len()).any(|part| part == needle)
+    memchr::memmem::find(bytes, needle).is_some()
 }
 
 fn string_contains(raw: &[u8], needle: &str) -> bool {
@@ -360,7 +369,9 @@ impl<'q> Paths<'q> {
         spans: &mut Spans<'a>,
     ) -> Option<()> {
         let start = c.pos;
-        self.clear(id, spans);
+        if spans[id].is_some() {
+            self.clear(id, spans);
+        }
         if self.nodes[id].child.is_none() || !matches!(c.peek(), Some(b'{' | b'[')) {
             c.value(depth)?;
         } else {
@@ -379,23 +390,30 @@ impl<'q> Paths<'q> {
             if !c.eat(closing) {
                 loop {
                     let child = if object {
-                        let key = c.quoted()?;
+                        let (key, escaped) = c.quoted()?;
                         c.ws();
                         if !c.eat(b':') {
                             return None;
                         }
                         c.ws();
-                        self.child(
-                            id,
-                            |edge| matches!(edge,Segment::Key(k) if string_eq(key,k)),
-                        )
+                        self.child(id, |edge| match edge {
+                            Segment::Key(k) if escaped => Decoded::new(key).eq(k.bytes()),
+                            Segment::Key(k) => key == k.as_bytes(),
+                            Segment::Index(_) => false,
+                        })
                     } else {
                         self.child(id, |edge| matches!(edge,Segment::Index(i) if *i==index))
                     };
-                    if let Some(i) = child {
+                    if let Some(i) = child.filter(|&i| self.nodes[i].child.is_some()) {
                         self.capture(c, depth + 1, i, spans)?;
                     } else {
+                        // A leaf replaces its previous value directly. Only
+                        // nodes with descendants need recursive invalidation.
+                        let begin = c.pos;
                         c.value(depth + 1)?;
+                        if let Some(i) = child {
+                            spans[i] = Some(&c.src[begin..c.pos]);
+                        }
                     }
                     index += 1;
                     c.ws();
@@ -416,9 +434,15 @@ impl<'q> Paths<'q> {
     fn document<'a>(&self, line: &'a [u8], spans: &mut Spans<'a>) -> Option<()> {
         #[cfg(test)]
         DOCUMENTS.with(|n| n.set(n.get() + 1));
-        std::str::from_utf8(line).ok()?;
-        spans.clear();
-        spans.resize(self.nodes.len(), None);
+        if !line.is_ascii() {
+            std::str::from_utf8(line).ok()?;
+        }
+        if spans.len() == self.nodes.len() {
+            spans.fill(None);
+        } else {
+            spans.clear();
+            spans.resize(self.nodes.len(), None);
+        }
         let mut c = Cursor::new(line);
         c.ws();
         self.capture(&mut c, 0, 0, spans)?;
@@ -498,15 +522,7 @@ fn compare(raw: &[u8], op: &Op, literal: &Literal) -> bool {
             let Some(order) = number(raw).and_then(|n| compare_numbers(&n, value)) else {
                 return false;
             };
-            match op {
-                Op::Eq => order.is_eq(),
-                Op::Ne => !order.is_eq(),
-                Op::Lt => order.is_lt(),
-                Op::Le => order.is_le(),
-                Op::Gt => order.is_gt(),
-                Op::Ge => order.is_ge(),
-                Op::Contains => false,
-            }
+            op.accepts(order)
         }
     }
 }
@@ -543,24 +559,41 @@ pub(crate) enum Selected<'a> {
     Count,
     Number(Option<f64>),
     Group(Option<&'a [u8]>),
-    Project(SmallVec<[Option<&'a [u8]>; 4]>),
+    Project { valid: bool },
+}
+
+pub(super) struct Projection {
+    pub prefix: Vec<u8>,
+    pub slot: usize,
 }
 
 pub(crate) struct Prepared<'q> {
     pub query: &'q Query,
+    pub anchors: Vec<Vec<u8>>,
     paths: Paths<'q>,
     needle: Option<crate::planner::RowNeedle>,
-    pub projected_names: Vec<Vec<u8>>,
+    pub(super) integer: Option<crate::planner::IntegerGuard>,
+    pub projection: Vec<Projection>,
 }
 
 impl<'q> Prepared<'q> {
     pub fn new(query: &'q Query) -> Self {
         let needle = crate::planner::row_needle(query);
-        let projected_names = if let Some(AggSpec::Project(ps)) = &query.agg {
+        let paths = Paths::new(query);
+        let projection = if let Some(AggSpec::Project(ps)) = &query.agg {
             ps.iter()
-                .map(|p| match p.last().unwrap() {
-                    Segment::Key(s) => json_string(s.as_bytes()),
-                    Segment::Index(i) => json_string(i.to_string().as_bytes()),
+                .enumerate()
+                .map(|(i, p)| {
+                    let mut prefix = vec![if i == 0 { b'{' } else { b',' }];
+                    prefix.extend(match p.last().unwrap() {
+                        Segment::Key(s) => json_string(s.as_bytes()),
+                        Segment::Index(i) => json_string(i.to_string().as_bytes()),
+                    });
+                    prefix.push(b':');
+                    Projection {
+                        prefix,
+                        slot: paths.slot(p),
+                    }
                 })
                 .collect()
         } else {
@@ -568,9 +601,14 @@ impl<'q> Prepared<'q> {
         };
         Self {
             query,
-            paths: Paths::new(query),
+            anchors: crate::planner::anchors(query),
+            paths,
             needle,
-            projected_names,
+            integer: query
+                .filter
+                .as_ref()
+                .and_then(crate::planner::IntegerGuard::compile),
+            projection,
         }
     }
 
@@ -581,6 +619,15 @@ impl<'q> Prepared<'q> {
             .is_some_and(|needle| !needle.admits(line))
         {
             return None;
+        }
+        if matches!(self.query.filter, Some(Expr::Pred(Predicate::Raw(_)))) {
+            // A nonempty raw predicate is exactly the verbatim row needle.
+            // The empty one admits every record, including malformed JSON.
+            match self.query.agg {
+                None => return Some(Selected::Row),
+                Some(AggSpec::Count) => return Some(Selected::Count),
+                _ => {}
+            }
         }
         select(line, self.query, &self.paths, scratch)
     }
@@ -622,9 +669,11 @@ fn select<'a>(
             Selected::Number(field(p).flatten().and_then(number).map(|n| as_float(&n)))
         }
         Some(AggSpec::GroupCount(p)) => Selected::Group(field(p).flatten()),
-        Some(AggSpec::Project(ps)) => {
-            Selected::Project(ps.iter().map(|p| field(p).flatten()).collect())
-        }
+        Some(AggSpec::Project(_)) => Selected::Project {
+            // Raw matches on malformed input still project all-null columns.
+            // Do not let any partially captured (or previous) row escape.
+            valid: valid.unwrap_or_else(|| paths.document(line, scratch).is_some()),
+        },
     })
 }
 

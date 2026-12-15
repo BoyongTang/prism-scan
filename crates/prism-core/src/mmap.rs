@@ -59,6 +59,17 @@ impl MmapFile {
     /// Map the whole file from offset zero, regardless of its current read position.
     /// The backing file must remain stable for the same lifetime as in [Self::open].
     pub fn from_file(file: &File) -> Result<Self, PrismError> {
+        Self::map_read_only(file, false)
+    }
+
+    /// Like [Self::from_file], but share the read-only file pages with the OS.
+    /// On macOS this lets Metal pin the input without charging a private copy
+    /// of each page. The same stable-file requirement as [Self::open] applies.
+    pub fn from_file_shared(file: &File) -> Result<Self, PrismError> {
+        Self::map_read_only(file, true)
+    }
+
+    fn map_read_only(file: &File, shared: bool) -> Result<Self, PrismError> {
         let len = file.metadata()?.len();
         let page_size = detect_page_size()?;
         let mapping = if len == 0 {
@@ -66,10 +77,19 @@ impl MmapFile {
         } else {
             let len = usize::try_from(len)
                 .map_err(|_| PrismError::Invariant("file length exceeds address space"))?;
-            // SAFETY: The open contract requires stable backing bytes and length
-            // throughout all borrows. We map exactly the nonempty metadata range
-            // at offset zero, read-only and private, with no writable Rust alias.
-            let map = unsafe { MmapOptions::new().len(len).map_copy_read_only(file)? };
+            let mut options = MmapOptions::new();
+            options.len(len);
+            // SAFETY: Both constructors require stable backing bytes and length
+            // for the full mapping lifetime. Both map exactly the nonempty file
+            // at offset zero, read-only, with no writable alias. Sharing changes
+            // page ownership only. The Metal kernel also reads through const.
+            let map = unsafe {
+                if shared {
+                    options.map(file)?
+                } else {
+                    options.map_copy_read_only(file)?
+                }
+            };
             assert_eq!(map.as_ptr() as usize % page_size, 0);
             Some(map)
         };

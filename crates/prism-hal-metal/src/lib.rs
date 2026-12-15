@@ -5,9 +5,9 @@ mod imp_macos;
 mod imp_stub;
 
 #[cfg(target_os = "macos")]
-pub use imp_macos::MetalEngine;
+pub use imp_macos::{MetalEngine, MetalSieve};
 #[cfg(not(target_os = "macos"))]
-pub use imp_stub::MetalEngine;
+pub use imp_stub::{MetalEngine, MetalSieve};
 
 pub const TILE_BYTES: usize = 256 * 64;
 pub const DEFAULT_BATCH_BYTES: usize = 256 * 1024 * 1024;

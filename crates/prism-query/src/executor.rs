@@ -1,10 +1,7 @@
 //! Windowed query execution. Bitmap jobs retain slice references, and the
 //! ordered writer discards a window's matches before processing the next one.
 use crate::ast::{AggSpec, Query};
-use crate::{
-    json_eval::{group_key, Prepared, Selected, Spans},
-    planner::anchors,
-};
+use crate::json_eval::{group_key, Prepared, Selected, Spans};
 use prism_core::{seam::take_record, MmapFile, PrismError};
 use prism_hal_metal::{MetalEngine, TILE_BYTES};
 use prism_hal_simd::sieve::{sieve_tile, SieveTile};
@@ -14,7 +11,7 @@ use rayon::ThreadPool;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::ops::Range;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 pub const WINDOW_BYTES: usize = 8 * 1024 * 1024;
@@ -103,15 +100,11 @@ impl QueryStats {
                     self.groups.insert(key.into_owned(), 1);
                 }
             }
-            Selected::Project(values) => {
+            Selected::Project { valid } => {
                 self.matched_records += 1;
-                projected.push(b'{');
-                for (i, (key, value)) in q.projected_names.iter().zip(values).enumerate() {
-                    if i != 0 {
-                        projected.push(b',');
-                    }
-                    projected.extend(key);
-                    projected.push(b':');
+                for field in &q.projection {
+                    projected.extend_from_slice(&field.prefix);
+                    let value = if valid { scratch[field.slot] } else { None };
                     project_value(projected, value.unwrap_or(b"null"));
                 }
                 projected.extend(b"}\n");
@@ -201,118 +194,9 @@ fn project_value(out: &mut Vec<u8>, bytes: &[u8]) {
     }
 }
 
-type Filled = io::Result<(Vec<u8>, usize)>;
-
-struct ReaderQueue {
-    recycle: Receiver<Vec<u8>>,
-    ready: SyncSender<Filled>,
-}
-
-struct ConsumerQueue {
-    release: SyncSender<Vec<u8>>,
-    filled: Receiver<Filled>,
-}
-
-fn double_buffers() -> (ReaderQueue, ConsumerQueue) {
-    let (release, recycle) = sync_channel(2);
-    let (ready, filled) = sync_channel(1);
-    for _ in 0..2 {
-        release
-            .send(vec![0; WINDOW_BYTES])
-            .expect("live reader channel");
-    }
-    (
-        ReaderQueue { recycle, ready },
-        ConsumerQueue { release, filled },
-    )
-}
-
-impl ReaderQueue {
-    fn fill(self, mut input: impl Read, mut target: usize) {
-        while let Ok(mut buf) = self.recycle.recv() {
-            let mut len = 0;
-            while len < target {
-                match input.read(&mut buf[len..target]) {
-                    Ok(0) => break,
-                    Ok(n) => len += n,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => {
-                        // Deliver decoded bytes before the error. A matching record
-                        // in that prefix can satisfy --limit before a damaged frame.
-                        if len != 0 && self.ready.send(Ok((buf, len))).is_err() {
-                            return;
-                        }
-                        let _ = self.ready.send(Err(e));
-                        return;
-                    }
-                }
-            }
-            if len == 0 || self.ready.send(Ok((buf, len))).is_err() || len < target {
-                break;
-            }
-            target = (target * 2).min(WINDOW_BYTES);
-        }
-    }
-}
-
-impl ConsumerQueue {
-    fn drain(
-        self,
-        mut consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-    ) -> Result<(), PrismError> {
-        for result in self.filled {
-            let (buf, len) = result?;
-            if !consume(&buf[..len])? {
-                break;
-            }
-            let _ = self.release.send(buf);
-        }
-        Ok(())
-    }
-}
-
-// Dropping the queues cancels even a producer blocked on a full result channel.
-// Join the finite reader so successive files never accumulate decoding threads.
-fn buffered_windows(
-    input: impl Read + Send,
-    first_window: usize,
-    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-) -> Result<(), PrismError> {
-    let (reader, consumer) = double_buffers();
-    std::thread::scope(|scope| {
-        scope.spawn(move || reader.fill(input, first_window));
-        consumer.drain(consume)
-    })
-}
-
-/// Fill two reusable buffers. Returning a buffer signals that all row references
-/// into it have been consumed. A borrowed reader is joined before returning.
-pub fn stream_windows(
-    input: impl Read + Send,
-    mut consume: impl FnMut(&[u8]) -> Result<(), PrismError>,
-) -> Result<(), PrismError> {
-    buffered_windows(input, WINDOW_BYTES, |data| {
-        consume(data)?;
-        Ok(true)
-    })
-}
-
-/// The CLI owns stdin for the rest of its lifetime. A downstream pipe can
-/// close while the reader is blocked in an OS read waiting for more input.
-/// Drop both queues on error and let the CLI exit without waiting for that read.
-fn owned_windows(
-    input: impl Read + Send + 'static,
-    consume: impl FnMut(&[u8]) -> Result<bool, PrismError>,
-) -> Result<(), PrismError> {
-    let (reader, consumer) = double_buffers();
-    let handle = std::thread::Builder::new()
-        .name("prism-stdin".into())
-        .spawn(move || reader.fill(input, WINDOW_BYTES))?;
-    consumer.drain(consume)?;
-    handle
-        .join()
-        .map_err(|_| PrismError::Invariant("stdin reader panicked"))
-}
+mod windows;
+use windows::owned_windows;
+pub use windows::{stream_windows, StreamBuffers};
 
 /// Bounded reverse walks keep a long run of backslashes linear even when it
 /// spans the entire window. Each boundary bit is independent scan input.
@@ -341,42 +225,125 @@ fn sieve_window(
     incoming: bool,
     anchors: &[Vec<u8>],
     pool: Option<&ThreadPool>,
-) -> Result<Vec<SieveTile>, PrismError> {
+    tiles: &mut Vec<SieveTile>,
+) -> Result<(), PrismError> {
+    tiles.clear();
     if let QueryBackend::Vulkan(device) = backend {
-        return device.sieve(data, incoming, anchors);
+        return device.sieve_into(data, incoming, anchors, tiles);
     }
-    let mut tiles = Vec::new();
     let mut cpu = data;
     if let QueryBackend::Metal(metal) = backend {
         let (mmap, start) = mapped.ok_or(PrismError::Invariant("Metal sieve needs a mapping"))?;
         let alignment = mmap.page_size().max(TILE_BYTES);
         let whole = data.len() / alignment * alignment;
         if whole != 0 {
-            tiles = metal.sieve(mmap, start..start + whole, incoming, anchors)?;
+            metal.sieve_session().sieve_into(
+                mmap,
+                start..start + whole,
+                incoming,
+                anchors,
+                tiles,
+            )?;
             cpu = &data[whole..];
         }
     }
     if !cpu.is_empty() {
         let incoming = tiles.last().map_or(incoming, |t| t.outgoing_escape);
-        let carries = escape_inputs(cpu, TILE_BYTES, incoming);
         let scalar = matches!(backend, QueryBackend::Scalar);
-        let scan = |(slice, escape): (&[u8], bool)| sieve_tile(slice, escape, anchors, scalar);
-        if carries.len() == 1 {
-            tiles.push(scan((cpu, carries[0])));
-        } else {
-            let cpu_tiles = in_pool(pool, || {
-                cpu.par_chunks(TILE_BYTES)
-                    .zip(carries)
-                    .map(scan)
-                    .collect::<Vec<_>>()
-            });
-            if tiles.is_empty() {
-                return Ok(cpu_tiles);
+        if cpu.len() <= 2 * TILE_BYTES || !tiles.is_empty() {
+            let mut carry = incoming;
+            for slice in cpu.chunks(TILE_BYTES) {
+                let tile = sieve_tile(slice, carry, anchors, scalar);
+                carry = tile.outgoing_escape;
+                tiles.push(tile);
             }
-            tiles.extend(cpu_tiles);
+        } else {
+            // Let each worker fault in its own pages. A boundary without a
+            // trailing backslash always resets the escape state. If a run
+            // crosses a boundary, compute all carries just once, so even an
+            // all-backslash window takes linear work.
+            let carries = OnceLock::new();
+            in_pool(pool, || {
+                cpu.par_chunks(TILE_BYTES)
+                    .enumerate()
+                    .map(|(i, slice)| {
+                        let escape = if i == 0 {
+                            incoming
+                        } else {
+                            cpu[i * TILE_BYTES - 1] == b'\\'
+                                && carries.get_or_init(|| escape_inputs(cpu, TILE_BYTES, incoming))
+                                    [i]
+                        };
+                        sieve_tile(slice, escape, anchors, scalar)
+                    })
+                    .collect_into_vec(tiles);
+            });
         }
     }
-    Ok(tiles)
+    Ok(())
+}
+
+/// Pipeline the next GPU sieve with ordered CPU evaluation of the current
+/// window. Only bitmap storage crosses threads. The file stays mapped and
+/// Metal resources never leave the submission thread.
+fn prefetch_gpu(
+    mmap: &MmapFile,
+    backend: QueryBackend<'_>,
+    anchors: &[Vec<u8>],
+    window: usize,
+    mut consume: impl FnMut(&[SieveTile]) -> Result<(), PrismError>,
+) -> Result<(), PrismError> {
+    use std::sync::mpsc::sync_channel;
+    std::thread::scope(|scope| {
+        let (release, recycle) = sync_channel(2);
+        let (ready, filled) = sync_channel(1);
+        for _ in 0..2 {
+            release.send(Vec::new()).expect("live GPU queue");
+        }
+        let producer = std::thread::Builder::new()
+            .name("prism-sieve".into())
+            .spawn_scoped(scope, move || {
+                let mut metal = match backend {
+                    QueryBackend::Metal(m) => Some(m.sieve_session()),
+                    _ => None,
+                };
+                let mut incoming = false;
+                for (index, bytes) in mmap.as_slice().chunks_exact(window).enumerate() {
+                    let Ok(mut tiles) = recycle.recv() else { break };
+                    if let Some(session) = &mut metal {
+                        let start = index * window;
+                        session.sieve_into(
+                            mmap,
+                            start..start + window,
+                            incoming,
+                            anchors,
+                            &mut tiles,
+                        )?;
+                    } else if let QueryBackend::Vulkan(device) = backend {
+                        device.sieve_into(bytes, incoming, anchors, &mut tiles)?;
+                    } else {
+                        return Err(PrismError::Invariant("GPU window requires a GPU backend"));
+                    }
+                    if tiles.len() != window / TILE_BYTES {
+                        return Err(PrismError::Invariant("incomplete GPU sieve window"));
+                    }
+                    incoming = tiles.last().unwrap().outgoing_escape;
+                    if ready.send(tiles).is_err() {
+                        break;
+                    }
+                }
+                Ok(())
+            })?;
+        // Both channels are scoped. An output error closes them before
+        // joining the producer, including when either queue is full.
+        for tiles in filled {
+            consume(&tiles)?;
+            let _ = release.send(tiles);
+        }
+        producer
+            .join()
+            .map_err(|_| PrismError::Invariant("GPU sieve thread panicked"))?
+    })
 }
 
 struct Job<'a> {
@@ -417,12 +384,14 @@ impl Matches {
         q: &Prepared<'_>,
         scratch: &mut Spans<'a>,
     ) {
-        if !self.stats.selects_row(
-            &tile[range.start..range.end - 1],
-            q,
-            &mut self.projected,
-            scratch,
-        ) {
+        let body = &tile[range.start..range.end - 1];
+        if q.integer.as_ref().is_some_and(|guard| !guard.admits(body)) {
+            return;
+        }
+        if !self
+            .stats
+            .selects_row(body, q, &mut self.projected, scratch)
+        {
             return;
         }
         let range = range.start as u16..range.end as u16;
@@ -435,19 +404,32 @@ impl Matches {
         self.runs.push(range);
     }
 
-    fn flush(self, job: &Job<'_>, total: &mut QueryStats, out: &mut impl Write) -> io::Result<()> {
-        total.merge(self.stats);
+    fn flush(
+        &mut self,
+        job: &Job<'_>,
+        total: &mut QueryStats,
+        out: &mut impl Write,
+    ) -> io::Result<()> {
+        total.merge(std::mem::take(&mut self.stats));
         if self.write_first || !self.runs.is_empty() || !self.projected.is_empty() {
             total.time_write(|_| {
                 if let Some(row) = job.first.filter(|_| self.write_first) {
                     out.write_all(row)?;
                 }
                 out.write_all(&self.projected)?;
-                for range in self.runs {
+                for range in &self.runs {
                     out.write_all(&job.tile[usize::from(range.start)..usize::from(range.end)])?;
                 }
                 Ok(())
             })?;
+            self.write_first = false;
+            self.runs.clear();
+            // Don't retain a giant cross-window row for the rest of a file.
+            if self.projected.capacity() > 2 * TILE_BYTES {
+                self.projected = Vec::new();
+            } else {
+                self.projected.clear();
+            }
         }
         Ok(())
     }
@@ -456,9 +438,16 @@ impl Matches {
 impl Job<'_> {
     fn evaluate(&self, q: &Prepared<'_>, limit: u64) -> Matches {
         let mut hits = Matches::default();
+        self.evaluate_into(q, limit, &mut hits);
+        hits
+    }
+
+    fn evaluate_into(&self, q: &Prepared<'_>, limit: u64, hits: &mut Matches) {
+        debug_assert!(hits.runs.is_empty() && hits.projected.is_empty() && !hits.write_first);
+        debug_assert_eq!(hits.stats.matched_records, 0);
         let mut scratch = Spans::new();
         if limit == 0 {
-            return hits;
+            return;
         }
         if let Some(first) = self.first {
             hits.write_first = hits.stats.selects_row(
@@ -470,7 +459,7 @@ impl Job<'_> {
         }
         let mut start = self.first_end;
         if self.last_end == start || hits.stats.matched_records >= limit {
-            return hits;
+            return;
         }
         // Only the final complete record needs inspection in a rejected tile.
         // Locate its start directly from the previous set bit.
@@ -498,23 +487,23 @@ impl Job<'_> {
                     let end = word * 64 + bits.trailing_zeros() as usize + 1;
                     hits.interior(self.tile, take_record(&mut start, end), q, &mut scratch);
                     if hits.stats.matched_records >= limit {
-                        return hits;
+                        return;
                     }
                     bits &= bits - 1;
                 }
             }
         }
-        hits
     }
 }
 
 struct Pipeline<'run, 'q> {
     query: &'run Prepared<'q>,
     limit: u64,
-    anchors: Vec<Vec<u8>>,
     backend: QueryBackend<'run>,
     pool: Option<&'run ThreadPool>,
     mmap: Option<&'run MmapFile>,
+    tiles: Vec<SieveTile>,
+    results: Vec<Matches>,
     open: bool,
     escape: bool,
     stats: QueryStats,
@@ -531,10 +520,11 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         Self {
             query,
             limit,
-            anchors: anchors(query.query),
             backend,
             pool,
             mmap,
+            tiles: Vec::new(),
+            results: Vec::new(),
             open: false,
             escape: false,
             stats: QueryStats::default(),
@@ -566,24 +556,41 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         &mut self,
         source: &[u8],
         window: Range<usize>,
-        mut start: usize,
+        start: usize,
         prefix: &mut Vec<u8>,
         out: &mut impl Write,
     ) -> Result<usize, PrismError> {
         let data = &source[window.clone()];
         let begin = self.stats.profile.as_ref().map(|_| Instant::now());
-        let tiles = sieve_window(
+        let mut tiles = std::mem::take(&mut self.tiles);
+        sieve_window(
             data,
             self.backend,
             self.mmap.map(|m| (m, window.start)),
             self.escape,
-            &self.anchors,
+            &self.query.anchors,
             self.pool,
+            &mut tiles,
         )?;
         if let (Some(begin), Some(p)) = (begin, &mut self.stats.profile) {
             p.sieve += begin.elapsed();
             p.input_bytes += data.len() as u64;
         }
+        let next = self.consume_window(source, window, start, prefix, out, &tiles);
+        self.tiles = tiles;
+        next
+    }
+
+    fn consume_window(
+        &mut self,
+        source: &[u8],
+        window: Range<usize>,
+        mut start: usize,
+        prefix: &mut Vec<u8>,
+        out: &mut impl Write,
+        tiles: &[SieveTile],
+    ) -> Result<usize, PrismError> {
+        let data = &source[window.clone()];
         let eval = self
             .stats
             .profile
@@ -632,14 +639,22 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             start = base + last_end;
         }
         let query = self.query;
-        // There can be at most one completed record per byte in this window.
-        // Bound speculative work when the limit might cut a batch, and bound
-        // materialized output for projections even without a limit.
-        let width = if self.limit - self.stats.matched_records < data.len() as u64
+        // Amortize the ordered join over several jobs per worker. Limit and
+        // projection batches cover at most 2 MiB of tiles. Reduce the width
+        // for wide projections as their output keys repeat on every match.
+        let width = if data.len() <= 2 * TILE_BYTES {
+            // Avoid a round trip to the pool for one or two short tiles.
+            1
+        } else if self.limit - self.stats.matched_records < data.len() as u64
             || matches!(query.query.agg, Some(AggSpec::Project(_)))
         {
-            self.pool
-                .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads)
+            let workers = self
+                .pool
+                .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads);
+            const MAX_TILES: usize = (2 * 1024 * 1024) / TILE_BYTES;
+            let header: usize = query.projection.iter().map(|p| p.prefix.len() + 4).sum();
+            let weight = header.div_ceil(64).max(1);
+            (workers * 8).min((MAX_TILES / weight).max(1))
         } else {
             jobs.len().max(1)
         };
@@ -653,18 +668,22 @@ impl<'run, 'q> Pipeline<'run, 'q> {
                     .flush(job, &mut self.stats, out)?;
                 continue;
             }
-            let results: Vec<_> = in_pool(self.pool, || {
+            if self.results.len() < batch.len() {
+                self.results.resize_with(batch.len(), Matches::default);
+            }
+            let results = &mut self.results[..batch.len()];
+            in_pool(self.pool, || {
                 batch
                     .par_iter()
-                    .map(|job| job.evaluate(query, remaining))
-                    .collect()
+                    .zip(results.par_iter_mut())
+                    .for_each(|(job, hits)| job.evaluate_into(query, remaining, hits))
             });
-            for (job, mut hits) in batch.iter().zip(results) {
+            for (job, hits) in batch.iter().zip(results) {
                 let left = self.limit - self.stats.matched_records;
                 if hits.stats.matched_records > left {
                     // Only the crossing tile needs its ordered prefix recomputed.
                     // Its aggregate and buffered rows have not yet been committed.
-                    hits = job.evaluate(query, left);
+                    *hits = job.evaluate(query, left);
                 }
                 hits.flush(job, &mut self.stats, out)?;
                 if self.stats.matched_records == self.limit {
@@ -729,6 +748,7 @@ impl<W: Write> Write for FileOutput<'_, W> {
 /// reset at each source boundary. Aggregates are written once by finish.
 pub struct QuerySession<'q> {
     query: Prepared<'q>,
+    buffers: StreamBuffers,
     total: QueryStats,
     limit: Option<u64>,
     trailing: bool,
@@ -738,6 +758,7 @@ impl<'q> QuerySession<'q> {
     pub fn new(query: &'q Query, limit: Option<u64>, profile: bool) -> Self {
         Self {
             query: Prepared::new(query),
+            buffers: StreamBuffers::default(),
             limit,
             trailing: false,
             total: QueryStats {
@@ -785,6 +806,28 @@ impl<'q> QuerySession<'q> {
             return Err(PrismError::InvalidChunkSize);
         }
         let mut offset = 0;
+        // Keep early termination demand-driven. Only full GPU windows are
+        // prefetched; a partial last window continues with the same state.
+        if self.limit.is_none()
+            && matches!(backend, QueryBackend::Metal(_) | QueryBackend::Vulkan(_))
+            && source.len() / window >= 2
+        {
+            let mut waiting = pipe.stats.profile.as_ref().map(|_| Instant::now());
+            prefetch_gpu(mmap, backend, &self.query.anchors, window, |tiles| {
+                if let (Some(begin), Some(p)) = (waiting, &mut pipe.stats.profile) {
+                    // Attribute only exposed GPU latency. Evaluation and I/O
+                    // overlapping the next dispatch are already accounted for.
+                    p.sieve += begin.elapsed();
+                    p.input_bytes += window as u64;
+                }
+                let end = offset + window;
+                start =
+                    pipe.consume_window(source, offset..end, start, &mut prefix, &mut out, tiles)?;
+                offset = end;
+                waiting = pipe.stats.profile.as_ref().map(|_| Instant::now());
+                Ok(())
+            })?;
+        }
         // For interactive queries try a single tile before growing the batch.
         let mut step = if self.limit.is_some() {
             window.min(alignment)
@@ -811,7 +854,7 @@ impl<'q> QuerySession<'q> {
         scalar: bool,
         pool: Option<&ThreadPool>,
         out: &mut impl Write,
-        pump: impl FnOnce(&mut ConsumeWindow<'_>) -> Result<(), PrismError>,
+        pump: impl FnOnce(&mut StreamBuffers, &mut ConsumeWindow<'_>) -> Result<(), PrismError>,
     ) -> Result<(), PrismError> {
         if self.is_full() {
             return Ok(());
@@ -829,7 +872,7 @@ impl<'q> QuerySession<'q> {
             trailing: &mut self.trailing,
         };
         let mut carry = Vec::new();
-        pump(&mut |data| {
+        pump(&mut self.buffers, &mut |data| {
             let start = pipe.window(data, 0..data.len(), 0, &mut carry, &mut out)?;
             if pipe.stats.matched_records == pipe.limit {
                 carry.clear();
@@ -857,8 +900,8 @@ impl<'q> QuerySession<'q> {
         } else {
             WINDOW_BYTES
         };
-        self.windows(scalar, pool, out, |consume| {
-            buffered_windows(input, first_window, consume)
+        self.windows(scalar, pool, out, |buffers, consume| {
+            buffers.run(input, first_window, consume)
         })
     }
 
@@ -870,11 +913,11 @@ impl<'q> QuerySession<'q> {
         out: &mut impl Write,
     ) -> Result<(), PrismError> {
         let limited = self.limit.is_some();
-        self.windows(scalar, pool, out, |consume| {
+        self.windows(scalar, pool, out, |buffers, consume| {
             if limited {
                 read_until(input, consume)
             } else {
-                buffered_windows(input, WINDOW_BYTES, consume)
+                buffers.run(input, WINDOW_BYTES, consume)
             }
         })
     }
@@ -886,7 +929,7 @@ impl<'q> QuerySession<'q> {
         out: &mut impl Write,
     ) -> Result<(), PrismError> {
         let limited = self.limit.is_some();
-        self.windows(scalar, pool, out, |consume| {
+        self.windows(scalar, pool, out, |_, consume| {
             if limited {
                 read_until(input, consume)
             } else {
@@ -1014,6 +1057,76 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parallel_tile_inputs_match_serial_carries_and_clear_old_windows() {
+        let mut tiles = Vec::new();
+        let mut data = vec![b'\\'; 7 * TILE_BYTES + 11];
+        data[3 * TILE_BYTES] = b'"';
+        data[3 * TILE_BYTES + 1] = b'\n';
+        data[4 * TILE_BYTES - 2] = b'x';
+        data[6 * TILE_BYTES] = b'"';
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        for bytes in [data.as_slice(), &data[..TILE_BYTES + 3], b"{}\n", b""] {
+            for incoming in [false, true] {
+                sieve_window(
+                    bytes,
+                    QueryBackend::Simd,
+                    None,
+                    incoming,
+                    &[],
+                    Some(&pool),
+                    &mut tiles,
+                )
+                .unwrap();
+                let mut carry = incoming;
+                assert_eq!(tiles.len(), bytes.len().div_ceil(TILE_BYTES));
+                for (tile, input) in tiles.iter().zip(bytes.chunks(TILE_BYTES)) {
+                    let expected = sieve_tile(input, carry, &[], true);
+                    assert_eq!(tile, &expected);
+                    carry = expected.outgoing_escape;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordered_output_reuses_small_slots_and_releases_oversized_rows() {
+        let query = crate::parse("select(.id)").unwrap();
+        let plan = Prepared::new(&query);
+        let mut reused = Matches::default();
+        let mut stats = QueryStats::default();
+        let mut out = Vec::new();
+        for n in [1, 2, 3] {
+            let row = format!("{{\"id\":{n}}}\n");
+            let tile = row.as_bytes();
+            let summary = sieve_tile(tile, false, &[], true);
+            let job = Job {
+                first: Some(tile),
+                tile,
+                summary: &summary,
+                open: false,
+                first_end: tile.len(),
+                last_end: tile.len(),
+            };
+            let old = reused.projected.as_ptr();
+            job.evaluate_into(&plan, u64::MAX, &mut reused);
+            if n > 1 {
+                assert_eq!(reused.projected.as_ptr(), old);
+            }
+            if n == 3 {
+                reused.projected.reserve(3 * TILE_BYTES);
+            }
+            reused.flush(&job, &mut stats, &mut out).unwrap();
+            assert_eq!(stats.matched_records, n);
+            assert!(reused.projected.is_empty());
+        }
+        assert_eq!(out, b"{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n");
+        assert_eq!(reused.projected.capacity(), 0);
+    }
+
+    #[test]
     fn adjacent_matches_share_writes_and_aggregates_allocate_no_output_ranges() {
         let mut tile = b"x\n".repeat(TILE_BYTES / 2);
         tile[TILE_BYTES / 2] = b'y';
@@ -1026,7 +1139,7 @@ mod tests {
             first_end: 2,
             last_end: tile.len(),
         };
-        let rows = job.evaluate(
+        let mut rows = job.evaluate(
             &Prepared::new(&crate::parse(r#"raw ~= "x""#).unwrap()),
             u64::MAX,
         );
@@ -1060,7 +1173,7 @@ mod tests {
         let mut session = QuerySession::new(&query, Some(1), false);
         let mut out = Vec::new();
         session
-            .windows(false, Some(&pool), &mut out, |consume| {
+            .windows(false, Some(&pool), &mut out, |_, consume| {
                 consume(&data).map(|_| ())
             })
             .unwrap();
@@ -1098,7 +1211,7 @@ mod tests {
         let mut writer = TimedWriter::default();
         let mut session = QuerySession::new(&query, None, true);
         session
-            .windows(false, None, &mut writer, |consume| {
+            .windows(false, None, &mut writer, |_, consume| {
                 consume(left)?;
                 consume(right).map(|_| ())
             })

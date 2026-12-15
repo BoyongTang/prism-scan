@@ -164,6 +164,31 @@ fn cross_half_lane_tile_and_staging_boundaries() {
 }
 
 #[test]
+fn quoted_anchor_pivots_preserve_previous_word_and_lane_edges() {
+    let Some(engine) = device() else { return };
+    let dir = tempdir().unwrap();
+    let anchors = [br#""service""#.to_vec(), br#""a""#.to_vec()];
+    // Each tile has exactly one copy of each anchor. A dense background of
+    // the pivot bytes alone must never count as the quoted spelling.
+    let mut data = vec![b's'; 130 * TILE];
+    for (i, tile) in data.chunks_exact_mut(TILE).enumerate().take(129) {
+        for (j, anchor) in anchors.iter().enumerate() {
+            let at = if i == 128 {
+                TILE - anchor.len() - j * 128
+            } else {
+                256 * j + i
+            };
+            tile[at..at + anchor.len()].copy_from_slice(anchor);
+        }
+    }
+    let mmap = mapping(&dir.path().join("quoted-anchors"), &data);
+    sieve(&engine, &mmap, false, &anchors);
+    let tiles = engine.wgsl.sieve(&data, false, &anchors).unwrap();
+    assert!(tiles[..129].iter().all(|t| t.candidate));
+    assert!(!tiles[129].candidate);
+}
+
+#[test]
 fn anchors_on_word_lane_and_tile_edges() {
     let Some(engine) = device() else { return };
     let anchors = [

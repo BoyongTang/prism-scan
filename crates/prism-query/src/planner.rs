@@ -1,4 +1,4 @@
-use crate::ast::{Expr, Literal, Op, Predicate, Query, Segment};
+use crate::ast::{Expr, Literal, Number, Op, Predicate, Query, Segment};
 use memchr::memmem::Finder;
 use std::collections::BTreeMap;
 
@@ -50,6 +50,69 @@ fn required(expr: &Expr) -> Vec<Vec<u8>> {
 pub(super) struct RowNeedle {
     finder: Finder<'static>,
     required_verbatim: bool,
+}
+
+/// Only descend through conjunctions. A passing record must satisfy this
+/// comparison, even if the surrounding query also has raw predicates.
+pub(super) struct IntegerGuard {
+    key: Finder<'static>,
+    op: Op,
+    threshold: i64,
+}
+
+impl IntegerGuard {
+    pub(super) fn compile(expr: &Expr) -> Option<Self> {
+        match expr {
+            Expr::And(a, b) => Self::compile(a).or_else(|| Self::compile(b)),
+            Expr::Pred(Predicate::Compare(path, op, Literal::Number(Number::I64(n)))) => {
+                let Segment::Key(name) = path.last()? else {
+                    return None;
+                };
+                if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    return None;
+                }
+                Some(Self {
+                    key: Finder::new(&format!("\"{name}\"")).into_owned(),
+                    op: *op,
+                    threshold: *n,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Reject only if no spelling of the leaf can satisfy the predicate.
+    /// Repeated keys (including in other objects) and Unicode escapes are ambiguous.
+    /// Whitespace, negatives, floats and large integers take the full parser.
+    pub(super) fn admits(&self, line: &[u8]) -> bool {
+        if let Some(pos) = self.key.find(line) {
+            let rest = &line[pos + self.key.needle().len()..];
+            let Some(mut token) = rest.strip_prefix(b":") else {
+                return true;
+            };
+            let mut value = 0i64;
+            let mut digits = 0;
+            while let [d @ b'0'..=b'9', tail @ ..] = token {
+                if digits == 18 {
+                    return true;
+                }
+                value = value * 10 + i64::from(*d - b'0');
+                digits += 1;
+                token = tail;
+            }
+            if digits == 0
+                || !matches!(token.first(), Some(b',' | b'}'))
+                || self.op.accepts(value.cmp(&self.threshold))
+                || self.key.find(token).is_some()
+            {
+                return true;
+            }
+        }
+        // Only a Unicode escape can spell a letter, digit or underscore
+        // differently. Ordinary backslashes in log messages do not hide keys.
+        memchr::memchr(b'\\', line).is_some() && memchr::memmem::find(line, b"\\u").is_some()
+    }
 }
 
 impl RowNeedle {
@@ -140,6 +203,68 @@ fn add(out: &mut Vec<Vec<u8>>, bytes: Vec<u8>) {
 mod tests {
     use super::*;
     use crate::parse;
+
+    #[test]
+    fn integer_guard_only_rejects_definite_misses() {
+        let guard = |expr| IntegerGuard::compile(parse(expr).unwrap().filter.as_ref().unwrap());
+        for expr in [
+            "not (.n < 4)",
+            ".n < 4 or .x > 1",
+            ".n[0] == 0",
+            ".n == 1.5",
+            r#"."quoted/name" == 42"#,
+        ] {
+            assert!(guard(expr).is_none(), "{expr}");
+        }
+        let g = guard("exists(.x) and .events[0].n >= 500").unwrap();
+        for row in [
+            r#"{"n":200,"events":[{"n":501}]}"#,
+            r#"{"events":[{"n":100,"n":500}]}"#,
+            r#"{"events":[{"n":100,"\u006e":500}]}"#,
+            r#"{"events":[{"\u006e":500}]}"#,
+            r#"{"events":[{"n":5e2}]}"#,
+            r#"{"events":[{"n":500.1}]}"#,
+            r#"{"events":[{"n": 500}]}"#,
+            r#"{"n":18446744073709551615}"#,
+            r#"{"n":-9223372036854775808}"#,
+        ] {
+            assert!(g.admits(row.as_bytes()), "{row}");
+        }
+        for row in [
+            r#"{"n":499}"#,
+            r#"{"events":[{"n":0}],"s":"c:\\log"}"#,
+            "{}",
+        ] {
+            assert!(!g.admits(row.as_bytes()), "{row}");
+        }
+    }
+
+    #[test]
+    fn integer_guard_agrees_with_exact_comparison_on_simple_integers() {
+        for op in ["==", "!=", "<", "<=", ">", ">="] {
+            for threshold in [i64::MIN, -1, 0, 1, 500, (1 << 53) + 1, i64::MAX] {
+                let q = parse(&format!(".n {op} {threshold}")).unwrap();
+                let guard = IntegerGuard::compile(q.filter.as_ref().unwrap()).unwrap();
+                for n in [
+                    0u64,
+                    1,
+                    499,
+                    500,
+                    501,
+                    1 << 53,
+                    (1 << 53) + 1,
+                    999_999_999_999_999_999,
+                ] {
+                    let line = format!("{{\"n\":{n}}}");
+                    assert_eq!(
+                        guard.admits(line.as_bytes()),
+                        crate::json_eval::evaluate(line.as_bytes(), &q).is_some(),
+                        "{line}, {q:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn boolean_and_escaped_literals_only_contribute_necessary_needles() {

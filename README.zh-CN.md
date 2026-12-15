@@ -27,6 +27,8 @@ prism query '.status >= 500 | group_by(.service) | count' yesterday.gz today.zst
 
 v0.2.0 开发期间的查询实现与 v0.1.0 在同一份 1 GiB 输入上交替运行五轮，auth 错误日志保序输出从 264.220 ms 降至 143.220 ms（1.84 倍），同一筛选加延迟聚合从 259.657 ms 降至 136.884 ms（1.90 倍）。报告也列出普通日志和全反斜杠输入的原生 Metal 对比。[新版与 v0.1.0 对照实测](docs/bench-query-metal.md)
 
+[v0.2.0 发布后的查询优化实测](docs/bench-query-pipeline.md)在同一台 M5 Pro 上对比本分支与 v0.2.0 正式版。两版各启动新进程交替测五轮，1 GiB 输入的 NEON 错误延迟聚合中位耗时从 **208.182 ms 降到 95.004 ms**，三字段保序投影从 **737.267 ms 降到 297.244 ms**。报告包含四种查询后端、压缩轮转日志、逐轮数据与内存开销。
+
 ## 扫描与查询
 
 帮助、诊断与人类可读的扫描报告支持全局选项 `--lang`。例如，`prism-cli --lang fr query --help` 显示法语帮助。自动选取时依次读取 `PRISM_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`。命令名、查询语法、JSON 字段及查询输出在各语言下通用。[语言代码与本地化指南](docs/i18n/README.md) · [v0.2.0 多语言版本说明](docs/i18n/release-v0.2.0.md)

@@ -28,6 +28,8 @@ Prism and jq wrote the same 426,259 records in the same order in the first test,
 
 In a separate five-pair comparison on the same 1 GiB fixture, the query implementation measured during v0.2.0 development reduced the ordered auth filter from **264.220 to 143.220 ms** (1.84×) and the combined auth filter and latency aggregation from **259.657 to 136.884 ms** (1.90×). [Before-and-after measurements](docs/bench-query-metal.md)
 
+The [post-v0.2.0 query benchmarks](docs/bench-query-pipeline.md) compare this branch with the released v0.2.0 on the same M5 Pro. Across five pairs of fresh processes, the 1 GiB NEON latency aggregation fell from **208.182 to 95.004 ms**. Ordered three-field projection fell from **737.267 to 297.244 ms**. The report includes all four query backends, compressed rotations, raw timings and memory profiles for full output and projection.
+
 ## Search rotated logs
 
 ```sh

@@ -390,8 +390,22 @@ impl VulkanEngine {
         incoming_escape: bool,
         anchors: &[Vec<u8>],
     ) -> Result<Vec<SieveTile>, PrismError> {
+        let mut tiles = Vec::new();
+        self.sieve_into(bytes, incoming_escape, anchors, &mut tiles)?;
+        Ok(tiles)
+    }
+
+    /// Replace a previous query window and keep its host allocation.
+    pub fn sieve_into(
+        &self,
+        bytes: &[u8],
+        incoming_escape: bool,
+        anchors: &[Vec<u8>],
+        result: &mut Vec<SieveTile>,
+    ) -> Result<(), PrismError> {
         let end = bytes.len() / TILE_BYTES * TILE_BYTES;
-        let mut result = Vec::with_capacity(bytes.len().div_ceil(TILE_BYTES));
+        result.clear();
+        result.reserve(bytes.len().div_ceil(TILE_BYTES));
         let mut expected = incoming_escape;
         let carry = self.batches(
             &bytes[..end],
@@ -427,7 +441,7 @@ impl VulkanEngine {
         if end < bytes.len() {
             result.push(sieve_tile(&bytes[end..], carry, anchors, false));
         }
-        Ok(result)
+        Ok(())
     }
 }
 

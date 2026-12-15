@@ -197,7 +197,11 @@ fn hardware() -> Option<MetalEngine> {
 }
 
 fn wgsl_device() -> Option<VulkanEngine> {
-    match VulkanEngine::for_tests(prism_hal_metal::TILE_BYTES) {
+    wgsl_with_capacity(prism_hal_metal::TILE_BYTES)
+}
+
+fn wgsl_with_capacity(capacity: usize) -> Option<VulkanEngine> {
+    match VulkanEngine::for_tests(capacity) {
         Ok(engine) => Some(engine),
         Err(PrismError::VulkanUnavailable)
             if std::env::var("PRISM_REQUIRE_WGPU").as_deref() != Ok("1") =>
@@ -435,6 +439,43 @@ fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
         .unwrap();
 }
 
+proptest! {
+    #![proptest_config(Config::with_cases(2048))]
+    #[test]
+    fn integer_prefilter_preserves_the_last_matching_path(
+        first in 0u64..1000,
+        last in prop_oneof![0u64..1000, any::<u64>()],
+        threshold in -1i64..1000,
+        op in prop::sample::select(vec!["==", "!=", "<", "<=", ">", ">="]),
+        key in prop::sample::select(vec!["n", r"\u006e"]),
+        code in 0..6u8
+    ) {
+        let value = match code {
+            0 => format!("-{last}"),
+            1 => format!("{last}e-1"),
+            2 => format!("{last}.125"),
+            _ => last.to_string(),
+        };
+        let rows = vec![
+            b"{}".to_vec(),
+            format!(r#"{{"x":{{"n":{first},"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"n":{first},"x":{{"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"x":{{"n":{first}}},"x":{{"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"path":"C:\\tmp","x":{{"n":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"x":{{"n":{value}}},"bad":[,]}}"#).into_bytes(),
+        ];
+        let query = parse(&format!(".x.n {op} {threshold}")).unwrap();
+        let expected = oracle(&rows, true, &query);
+        let mut data = rows.join(&b'\n');
+        data.push(b'\n');
+        let mut actual = Vec::new();
+        let mut session = prism_query::executor::QuerySession::new(&query, Some(u64::MAX), false);
+        session.stream(data.as_slice(), false, None, &mut actual).unwrap();
+        session.finish(&mut actual).unwrap();
+        prop_assert_eq!(actual, expected.lines);
+    }
+}
+
 #[test]
 fn valid_number_tokens_match_serde_including_ranged_and_subnormal_values() {
     let stats = parse("| stats(.n)").unwrap();
@@ -465,6 +506,111 @@ fn valid_number_tokens_match_serde_including_ranged_and_subnormal_values() {
             .map(f64::to_bits);
         let actual = evaluate(row.as_bytes(), &stats).flatten().map(f64::to_bits);
         assert_eq!(actual, reference, "{value}");
+    }
+}
+
+#[test]
+fn prefetched_gpu_windows_keep_row_order_and_drain_after_output_error() {
+    use prism_query::executor::{execute_mmap_profiled, WINDOW_BYTES};
+    use std::io::{self, Write};
+    struct Closed;
+    impl Write for Closed {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("prefetch");
+    let mut data = b"{\"id\":0}\n".to_vec();
+    for i in 1..=3 {
+        data.extend(format!("{{\"id\":{i},\"s\":\"").as_bytes());
+        data.resize(i * WINDOW_BYTES - 1, b'x');
+        data.extend_from_slice(b"\\\"end\"}\n");
+    }
+    data.extend_from_slice(b"{\"id\":4}");
+    fs::write(&path, &data).unwrap();
+    let mmap = MmapFile::open(&path).unwrap();
+    let query = parse("select(.id)").unwrap();
+    let metal = hardware();
+    let wgsl = wgsl_with_capacity(WINDOW_BYTES);
+    let mut devices = vec![QueryBackend::Simd];
+    devices.extend(metal.as_ref().map(QueryBackend::Metal));
+    devices.extend(wgsl.as_ref().map(QueryBackend::Vulkan));
+    for backend in devices {
+        let error = execute_mmap(&mmap, &query, backend, &mut Closed).unwrap_err();
+        assert!(matches!(error, PrismError::Io(ref e) if e.kind() == io::ErrorKind::BrokenPipe));
+        let mut out = Vec::new();
+        let stats =
+            execute_mmap_profiled(&mmap, &query, backend, None, &mut out, true, WINDOW_BYTES)
+                .unwrap();
+        let profile = stats.profile.unwrap();
+        assert_eq!(profile.input_bytes, data.len() as u64);
+        assert_eq!((profile.input_records, stats.matched_records), (5, 5));
+        assert_eq!(
+            out,
+            b"{\"id\":0}\n{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n{\"id\":4}\n"
+        );
+    }
+}
+
+#[test]
+fn shrinking_gpu_windows_replace_all_bitmaps_and_reinitialize_carries() {
+    use prism_hal_simd::sieve::{sieve_tile, TILE_BYTES};
+    let metal = hardware();
+    let wgsl = wgsl_device();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("varying-tiles");
+    let mut bytes = vec![b'\\'; 9 * TILE_BYTES];
+    for (i, tile) in bytes.chunks_exact_mut(TILE_BYTES).enumerate().step_by(2) {
+        tile.fill(b'x');
+        tile[..6].copy_from_slice(b"\"\ny\"\n,");
+        tile[TILE_BYTES - 1 - i..].fill(b'\\');
+    }
+    fs::write(&path, &bytes).unwrap();
+    let mmap = MmapFile::open(&path).unwrap();
+    let mut session = metal.as_ref().map(MetalEngine::sieve_session);
+    let mut actual = Vec::with_capacity(9);
+    let allocated = actual.as_ptr();
+    for (start, count, incoming) in [
+        (0, 9, true),
+        (1, 1, false),
+        (1, 3, true),
+        (0, 0, false),
+        (2, 6, false),
+    ] {
+        let range = start * TILE_BYTES..(start + count) * TILE_BYTES;
+        let data = &bytes[range.clone()];
+        let needles = [if incoming {
+            b"absent".to_vec()
+        } else {
+            b"y".to_vec()
+        }];
+        let mut carry = incoming;
+        let expected: Vec<_> = data
+            .chunks_exact(TILE_BYTES)
+            .map(|b| {
+                let tile = sieve_tile(b, carry, &needles, true);
+                carry = tile.outgoing_escape;
+                tile
+            })
+            .collect();
+        if let Some(device) = &mut session {
+            device
+                .sieve_into(&mmap, range, incoming, &needles, &mut actual)
+                .unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(actual.as_ptr(), allocated);
+        }
+        if let Some(device) = &wgsl {
+            device
+                .sieve_into(data, incoming, &needles, &mut actual)
+                .unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(actual.as_ptr(), allocated);
+        }
     }
 }
 

@@ -62,7 +62,7 @@ def query_pid(time_pid, binary):
     return pid
 
 
-def snapshot(pid, path, size):
+def snapshot(pid, path, size, include_dirty):
     """Freeze the query, pair its RSS with its own resident input pages."""
     os.kill(pid, signal.SIGSTOP)
     try:
@@ -96,7 +96,9 @@ def snapshot(pid, path, size):
         vm_pages += vm
         resident_pages += resident
         dirty_pages += dirty
-    if vm_pages != (size + page - 1) // page or dirty_pages:
+    if vm_pages != (size + page - 1) // page or dirty_pages > resident_pages:
+        raise RuntimeError(f"missing or inconsistent read-only input mapping: {rows}")
+    if dirty_pages and not include_dirty:
         raise RuntimeError(f"missing, incomplete or dirty read-only input mapping: {rows}")
     resident_input = resident_pages * page
     if resident_input > before.resident_size:
@@ -106,6 +108,7 @@ def snapshot(pid, path, size):
         "input_resident_bytes": resident_input, "input_dirty_pages": dirty_pages,
         "rss_bytes": before.resident_size, "phys_footprint_bytes": before.phys_footprint,
         "rss_minus_input_bytes": before.resident_size - resident_input,
+        "rss_minus_clean_input_bytes": before.resident_size - resident_input + dirty_pages * page,
         "rss_after_vmmap_bytes": after.resident_size, "vmmap_input_rows": rows,
     }
 
@@ -128,7 +131,7 @@ def file_identity(path):
     return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def measure(path, binary):
+def measure(path, binary, engine="auto", include_dirty=False):
     identity = file_identity(path)
     size = identity[1]
     if size < 16 * MIB:
@@ -143,7 +146,7 @@ def measure(path, binary):
     stride = max(8 * MIB, size // 8)
     last = max(1, size - 16 * MIB)
     points = sorted({1, *range(stride, last + 1, stride), last})
-    command = ["/usr/bin/time", "-l", str(binary), "query", QUERY, str(path)]
+    command = ["/usr/bin/time", "-l", str(binary), "query", QUERY, str(path), "--engine", engine]
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              bufsize=0, start_new_session=True)
     pid = None
@@ -166,7 +169,7 @@ def measure(path, binary):
                     compare(point)
                 if pid is None:
                     pid = query_pid(child.pid, binary)
-                row = snapshot(pid, path, size)
+                row = snapshot(pid, path, size, include_dirty)
                 row["stdout_bytes_compared"] = compared
                 samples.append(row)
             while compared < size:
@@ -189,11 +192,17 @@ def measure(path, binary):
     if file_identity(path) != identity or hashlib.sha256(binary.read_bytes()).hexdigest() != binary_sha:
         raise RuntimeError("input file or executable changed during measurement")
     return {
-        "input": str(path), "input_bytes": size, "query": QUERY,
+        "input": str(path), "input_bytes": size, "query": QUERY, "engine": engine,
         "binary_sha256": binary_sha, "compared_bytes": compared,
         "input_sha256": sha_in.hexdigest(), "stdout_sha256": sha_out.hexdigest(),
         "sampled_rss_minus_input_min_bytes": min(r["rss_minus_input_bytes"] for r in samples),
         "sampled_rss_minus_input_max_bytes": max(r["rss_minus_input_bytes"] for r in samples),
+        "sampled_rss_minus_clean_input_max_bytes": max(
+            r["rss_minus_clean_input_bytes"] for r in samples
+        ),
+        "sampled_dirty_input_max_bytes": max(
+            r["input_dirty_pages"] * r["page_bytes"] for r in samples
+        ),
         "samples": samples, "sampled_process": peaks(log),
         "uninterrupted_process": peaks(uninterrupted.stderr),
     }
@@ -204,11 +213,16 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", type=Path)
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
+    parser.add_argument("--engine", choices=("auto", "scalar", "simd", "metal", "vulkan"), default="auto")
+    parser.add_argument(
+        "--include-dirty", action="store_true",
+        help="allow dirty read-only pages and count them in RSS minus clean input (legacy Metal)",
+    )
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("this probe requires macOS")
     print(json.dumps(measure(args.input.resolve(strict=True),
-                             args.binary.resolve(strict=True)), indent=2))
+                             args.binary.resolve(strict=True), args.engine, args.include_dirty), indent=2))
 
 
 if __name__ == "__main__":
