@@ -435,6 +435,43 @@ fn ten_thousand_corpora_and_compound_queries_match_serde_across_backends() {
         .unwrap();
 }
 
+proptest! {
+    #![proptest_config(Config::with_cases(2048))]
+    #[test]
+    fn integer_prefilter_preserves_the_last_matching_path(
+        first in 0u64..1000,
+        last in prop_oneof![0u64..1000, any::<u64>()],
+        threshold in -1i64..1000,
+        op in prop::sample::select(vec!["==", "!=", "<", "<=", ">", ">="]),
+        key in prop::sample::select(vec!["n", r"\u006e"]),
+        code in 0..6u8
+    ) {
+        let value = match code {
+            0 => format!("-{last}"),
+            1 => format!("{last}e-1"),
+            2 => format!("{last}.125"),
+            _ => last.to_string(),
+        };
+        let rows = vec![
+            b"{}".to_vec(),
+            format!(r#"{{"x":{{"n":{first},"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"n":{first},"x":{{"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"x":{{"n":{first}}},"x":{{"{key}":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"path":"C:\\tmp","x":{{"n":{value}}}}}"#).into_bytes(),
+            format!(r#"{{"x":{{"n":{value}}},"bad":[,]}}"#).into_bytes(),
+        ];
+        let query = parse(&format!(".x.n {op} {threshold}")).unwrap();
+        let expected = oracle(&rows, true, &query);
+        let mut data = rows.join(&b'\n');
+        data.push(b'\n');
+        let mut actual = Vec::new();
+        let mut session = prism_query::executor::QuerySession::new(&query, Some(u64::MAX), false);
+        session.stream(data.as_slice(), false, None, &mut actual).unwrap();
+        session.finish(&mut actual).unwrap();
+        prop_assert_eq!(actual, expected.lines);
+    }
+}
+
 #[test]
 fn valid_number_tokens_match_serde_including_ranged_and_subnormal_values() {
     let stats = parse("| stats(.n)").unwrap();

@@ -59,6 +59,20 @@ pub enum Op {
     Contains,
 }
 
+impl Op {
+    pub(crate) fn accepts(self, order: std::cmp::Ordering) -> bool {
+        match self {
+            Self::Eq => order.is_eq(),
+            Self::Ne => !order.is_eq(),
+            Self::Lt => order.is_lt(),
+            Self::Le => order.is_le(),
+            Self::Gt => order.is_gt(),
+            Self::Ge => order.is_ge(),
+            Self::Contains => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Predicate {
     Exists(FieldPath),

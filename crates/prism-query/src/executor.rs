@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 pub const WINDOW_BYTES: usize = 8 * 1024 * 1024;
@@ -103,15 +104,11 @@ impl QueryStats {
                     self.groups.insert(key.into_owned(), 1);
                 }
             }
-            Selected::Project(values) => {
+            Selected::Project { valid } => {
                 self.matched_records += 1;
-                projected.push(b'{');
-                for (i, (key, value)) in q.projected_names.iter().zip(values).enumerate() {
-                    if i != 0 {
-                        projected.push(b',');
-                    }
-                    projected.extend(key);
-                    projected.push(b':');
+                for field in &q.projection {
+                    projected.extend_from_slice(&field.prefix);
+                    let value = if valid { scratch[field.slot] } else { None };
                     project_value(projected, value.unwrap_or(b"null"));
                 }
                 projected.extend(b"}\n");
@@ -341,42 +338,57 @@ fn sieve_window(
     incoming: bool,
     anchors: &[Vec<u8>],
     pool: Option<&ThreadPool>,
-) -> Result<Vec<SieveTile>, PrismError> {
+    tiles: &mut Vec<SieveTile>,
+) -> Result<(), PrismError> {
+    tiles.clear();
     if let QueryBackend::Vulkan(device) = backend {
-        return device.sieve(data, incoming, anchors);
+        *tiles = device.sieve(data, incoming, anchors)?;
+        return Ok(());
     }
-    let mut tiles = Vec::new();
     let mut cpu = data;
     if let QueryBackend::Metal(metal) = backend {
         let (mmap, start) = mapped.ok_or(PrismError::Invariant("Metal sieve needs a mapping"))?;
         let alignment = mmap.page_size().max(TILE_BYTES);
         let whole = data.len() / alignment * alignment;
         if whole != 0 {
-            tiles = metal.sieve(mmap, start..start + whole, incoming, anchors)?;
+            *tiles = metal.sieve(mmap, start..start + whole, incoming, anchors)?;
             cpu = &data[whole..];
         }
     }
     if !cpu.is_empty() {
         let incoming = tiles.last().map_or(incoming, |t| t.outgoing_escape);
-        let carries = escape_inputs(cpu, TILE_BYTES, incoming);
         let scalar = matches!(backend, QueryBackend::Scalar);
-        let scan = |(slice, escape): (&[u8], bool)| sieve_tile(slice, escape, anchors, scalar);
-        if carries.len() == 1 {
-            tiles.push(scan((cpu, carries[0])));
-        } else {
-            let cpu_tiles = in_pool(pool, || {
-                cpu.par_chunks(TILE_BYTES)
-                    .zip(carries)
-                    .map(scan)
-                    .collect::<Vec<_>>()
-            });
-            if tiles.is_empty() {
-                return Ok(cpu_tiles);
+        if cpu.len() <= TILE_BYTES || !tiles.is_empty() {
+            let mut carry = incoming;
+            for slice in cpu.chunks(TILE_BYTES) {
+                let tile = sieve_tile(slice, carry, anchors, scalar);
+                carry = tile.outgoing_escape;
+                tiles.push(tile);
             }
-            tiles.extend(cpu_tiles);
+        } else {
+            // Let each worker fault in its own pages. A boundary without a
+            // trailing backslash always resets the escape state. If a run
+            // crosses a boundary, compute all carries just once, so even an
+            // all-backslash window takes linear work.
+            let carries = OnceLock::new();
+            in_pool(pool, || {
+                cpu.par_chunks(TILE_BYTES)
+                    .enumerate()
+                    .map(|(i, slice)| {
+                        let escape = if i == 0 {
+                            incoming
+                        } else {
+                            cpu[i * TILE_BYTES - 1] == b'\\'
+                                && carries.get_or_init(|| escape_inputs(cpu, TILE_BYTES, incoming))
+                                    [i]
+                        };
+                        sieve_tile(slice, escape, anchors, scalar)
+                    })
+                    .collect_into_vec(tiles);
+            });
         }
     }
-    Ok(tiles)
+    Ok(())
 }
 
 struct Job<'a> {
@@ -417,12 +429,14 @@ impl Matches {
         q: &Prepared<'_>,
         scratch: &mut Spans<'a>,
     ) {
-        if !self.stats.selects_row(
-            &tile[range.start..range.end - 1],
-            q,
-            &mut self.projected,
-            scratch,
-        ) {
+        let body = &tile[range.start..range.end - 1];
+        if q.integer.as_ref().is_some_and(|guard| !guard.admits(body)) {
+            return;
+        }
+        if !self
+            .stats
+            .selects_row(body, q, &mut self.projected, scratch)
+        {
             return;
         }
         let range = range.start as u16..range.end as u16;
@@ -515,6 +529,7 @@ struct Pipeline<'run, 'q> {
     backend: QueryBackend<'run>,
     pool: Option<&'run ThreadPool>,
     mmap: Option<&'run MmapFile>,
+    tiles: Vec<SieveTile>,
     open: bool,
     escape: bool,
     stats: QueryStats,
@@ -535,6 +550,7 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             backend,
             pool,
             mmap,
+            tiles: Vec::new(),
             open: false,
             escape: false,
             stats: QueryStats::default(),
@@ -572,13 +588,15 @@ impl<'run, 'q> Pipeline<'run, 'q> {
     ) -> Result<usize, PrismError> {
         let data = &source[window.clone()];
         let begin = self.stats.profile.as_ref().map(|_| Instant::now());
-        let tiles = sieve_window(
+        let mut tiles = std::mem::take(&mut self.tiles);
+        sieve_window(
             data,
             self.backend,
             self.mmap.map(|m| (m, window.start)),
             self.escape,
             &self.anchors,
             self.pool,
+            &mut tiles,
         )?;
         if let (Some(begin), Some(p)) = (begin, &mut self.stats.profile) {
             p.sieve += begin.elapsed();
@@ -632,14 +650,19 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             start = base + last_end;
         }
         let query = self.query;
-        // There can be at most one completed record per byte in this window.
-        // Bound speculative work when the limit might cut a batch, and bound
-        // materialized output for projections even without a limit.
+        // Amortize the ordered join over several jobs per worker. Limit and
+        // projection batches cover at most 2 MiB of tiles. Reduce the width
+        // for wide projections as their output keys repeat on every match.
         let width = if self.limit - self.stats.matched_records < data.len() as u64
             || matches!(query.query.agg, Some(AggSpec::Project(_)))
         {
-            self.pool
-                .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads)
+            let workers = self
+                .pool
+                .map_or_else(rayon::current_num_threads, ThreadPool::current_num_threads);
+            const MAX_TILES: usize = (2 * 1024 * 1024) / TILE_BYTES;
+            let header: usize = query.projection.iter().map(|p| p.prefix.len() + 4).sum();
+            let weight = header.div_ceil(64).max(1);
+            (workers * 8).min((MAX_TILES / weight).max(1))
         } else {
             jobs.len().max(1)
         };
@@ -675,6 +698,7 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         if let (Some((begin, prev_write)), Some(p)) = (eval, &mut self.stats.profile) {
             p.eval_reduce += begin.elapsed().saturating_sub(p.write - prev_write);
         }
+        self.tiles = tiles;
         Ok(start)
     }
 
@@ -1012,6 +1036,41 @@ pub fn execute_stdin_profiled(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_tile_inputs_match_serial_carries_and_clear_old_windows() {
+        let mut tiles = Vec::new();
+        let mut data = vec![b'\\'; 7 * TILE_BYTES + 11];
+        data[3 * TILE_BYTES] = b'"';
+        data[3 * TILE_BYTES + 1] = b'\n';
+        data[4 * TILE_BYTES - 2] = b'x';
+        data[6 * TILE_BYTES] = b'"';
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        for bytes in [data.as_slice(), &data[..TILE_BYTES + 3], b"{}\n", b""] {
+            for incoming in [false, true] {
+                sieve_window(
+                    bytes,
+                    QueryBackend::Simd,
+                    None,
+                    incoming,
+                    &[],
+                    Some(&pool),
+                    &mut tiles,
+                )
+                .unwrap();
+                let mut carry = incoming;
+                assert_eq!(tiles.len(), bytes.len().div_ceil(TILE_BYTES));
+                for (tile, input) in tiles.iter().zip(bytes.chunks(TILE_BYTES)) {
+                    let expected = sieve_tile(input, carry, &[], true);
+                    assert_eq!(tile, &expected);
+                    carry = expected.outgoing_escape;
+                }
+            }
+        }
+    }
 
     #[test]
     fn adjacent_matches_share_writes_and_aggregates_allocate_no_output_ranges() {

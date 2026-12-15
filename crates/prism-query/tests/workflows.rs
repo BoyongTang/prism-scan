@@ -54,6 +54,29 @@ fn projection_traverses_indexed_paths_and_duplicate_parents_replace_children() {
 }
 
 #[test]
+fn escaped_spellings_do_not_alias_literal_backslashes() {
+    let rows = br#"{"msg":"\n","\u0061":1}
+{"msg":"\\n","\\u0061":2}
+"#;
+    for expr in [r#".msg == "\\n""#, r#"exists(."\\u0061")"#] {
+        assert_eq!(
+            execute(expr, &[rows], None),
+            &rows[rows.iter().position(|&b| b == b'\n').unwrap() + 1..]
+        );
+    }
+    assert_eq!(execute(r#"."\\u0061" == 2 | count"#, &[rows], None), b"1\n");
+    assert_eq!(execute(r#".msg == "\n" | count"#, &[rows], None), b"1\n");
+}
+
+#[test]
+fn raw_projection_never_reuses_previous_or_partially_valid_fields() {
+    let rows = b"{\"x\":1,\"id\":0}\n{\"x\":3,\"id\":}\n{\"id\":2,\"x\":\"\xff\"}\n{\"id\":4}\n";
+    let result = execute(r#"raw ~= "id" | select(.x,.id)"#, &[rows], None);
+    assert_eq!(result,
+        b"{\"x\":1,\"id\":0}\n{\"x\":null,\"id\":null}\n{\"x\":null,\"id\":null}\n{\"x\":null,\"id\":4}\n");
+}
+
+#[test]
 fn groups_resolve_escaped_keys_and_preserve_types_across_sources() {
     let a = br#"{"k":"auth"}
 {"k":"a\u0075th"}
