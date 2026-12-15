@@ -82,46 +82,12 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    #[inline]
     fn value(&mut self, depth: usize) -> Option<()> {
         match self.peek()? {
             b'"' => self.quoted().map(|_| ()),
             b'-' | b'0'..=b'9' => self.numeric(),
-            b'{' | b'[' => {
-                // serde_json's default recursion budget admits 127 containers.
-                if depth >= 127 {
-                    return None;
-                }
-                let object = self.eat(b'{');
-                let closing = if object {
-                    b'}'
-                } else {
-                    self.pos += 1;
-                    b']'
-                };
-                self.ws();
-                if self.eat(closing) {
-                    return Some(());
-                }
-                loop {
-                    if object {
-                        self.quoted()?;
-                        self.ws();
-                        if !self.eat(b':') {
-                            return None;
-                        }
-                        self.ws();
-                    }
-                    self.value(depth + 1)?;
-                    self.ws();
-                    if self.eat(closing) {
-                        return Some(());
-                    }
-                    if !self.eat(b',') {
-                        return None;
-                    }
-                    self.ws();
-                }
-            }
+            b'{' | b'[' => self.container(depth),
             first => {
                 let word: &[u8] = match first {
                     b't' => b"true",
@@ -135,6 +101,43 @@ impl<'a> Cursor<'a> {
                 self.pos += word.len();
                 Some(())
             }
+        }
+    }
+
+    fn container(&mut self, depth: usize) -> Option<()> {
+        // serde_json's default recursion budget admits 127 containers.
+        if depth >= 127 {
+            return None;
+        }
+        let object = self.eat(b'{');
+        let closing = if object {
+            b'}'
+        } else {
+            self.pos += 1;
+            b']'
+        };
+        self.ws();
+        if self.eat(closing) {
+            return Some(());
+        }
+        loop {
+            if object {
+                self.quoted()?;
+                self.ws();
+                if !self.eat(b':') {
+                    return None;
+                }
+                self.ws();
+            }
+            self.value(depth + 1)?;
+            self.ws();
+            if self.eat(closing) {
+                return Some(());
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+            self.ws();
         }
     }
 }
@@ -366,7 +369,9 @@ impl<'q> Paths<'q> {
         spans: &mut Spans<'a>,
     ) -> Option<()> {
         let start = c.pos;
-        self.clear(id, spans);
+        if spans[id].is_some() {
+            self.clear(id, spans);
+        }
         if self.nodes[id].child.is_none() || !matches!(c.peek(), Some(b'{' | b'[')) {
             c.value(depth)?;
         } else {
@@ -399,10 +404,16 @@ impl<'q> Paths<'q> {
                     } else {
                         self.child(id, |edge| matches!(edge,Segment::Index(i) if *i==index))
                     };
-                    if let Some(i) = child {
+                    if let Some(i) = child.filter(|&i| self.nodes[i].child.is_some()) {
                         self.capture(c, depth + 1, i, spans)?;
                     } else {
+                        // A leaf replaces its previous value directly. Only
+                        // nodes with descendants need recursive invalidation.
+                        let begin = c.pos;
                         c.value(depth + 1)?;
+                        if let Some(i) = child {
+                            spans[i] = Some(&c.src[begin..c.pos]);
+                        }
                     }
                     index += 1;
                     c.ws();
@@ -423,7 +434,9 @@ impl<'q> Paths<'q> {
     fn document<'a>(&self, line: &'a [u8], spans: &mut Spans<'a>) -> Option<()> {
         #[cfg(test)]
         DOCUMENTS.with(|n| n.set(n.get() + 1));
-        std::str::from_utf8(line).ok()?;
+        if !line.is_ascii() {
+            std::str::from_utf8(line).ok()?;
+        }
         if spans.len() == self.nodes.len() {
             spans.fill(None);
         } else {

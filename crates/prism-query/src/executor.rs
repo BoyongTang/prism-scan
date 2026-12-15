@@ -404,19 +404,32 @@ impl Matches {
         self.runs.push(range);
     }
 
-    fn flush(self, job: &Job<'_>, total: &mut QueryStats, out: &mut impl Write) -> io::Result<()> {
-        total.merge(self.stats);
+    fn flush(
+        &mut self,
+        job: &Job<'_>,
+        total: &mut QueryStats,
+        out: &mut impl Write,
+    ) -> io::Result<()> {
+        total.merge(std::mem::take(&mut self.stats));
         if self.write_first || !self.runs.is_empty() || !self.projected.is_empty() {
             total.time_write(|_| {
                 if let Some(row) = job.first.filter(|_| self.write_first) {
                     out.write_all(row)?;
                 }
                 out.write_all(&self.projected)?;
-                for range in self.runs {
+                for range in &self.runs {
                     out.write_all(&job.tile[usize::from(range.start)..usize::from(range.end)])?;
                 }
                 Ok(())
             })?;
+            self.write_first = false;
+            self.runs.clear();
+            // Don't retain a giant cross-window row for the rest of a file.
+            if self.projected.capacity() > 2 * TILE_BYTES {
+                self.projected = Vec::new();
+            } else {
+                self.projected.clear();
+            }
         }
         Ok(())
     }
@@ -425,9 +438,16 @@ impl Matches {
 impl Job<'_> {
     fn evaluate(&self, q: &Prepared<'_>, limit: u64) -> Matches {
         let mut hits = Matches::default();
+        self.evaluate_into(q, limit, &mut hits);
+        hits
+    }
+
+    fn evaluate_into(&self, q: &Prepared<'_>, limit: u64, hits: &mut Matches) {
+        debug_assert!(hits.runs.is_empty() && hits.projected.is_empty() && !hits.write_first);
+        debug_assert_eq!(hits.stats.matched_records, 0);
         let mut scratch = Spans::new();
         if limit == 0 {
-            return hits;
+            return;
         }
         if let Some(first) = self.first {
             hits.write_first = hits.stats.selects_row(
@@ -439,7 +459,7 @@ impl Job<'_> {
         }
         let mut start = self.first_end;
         if self.last_end == start || hits.stats.matched_records >= limit {
-            return hits;
+            return;
         }
         // Only the final complete record needs inspection in a rejected tile.
         // Locate its start directly from the previous set bit.
@@ -467,13 +487,12 @@ impl Job<'_> {
                     let end = word * 64 + bits.trailing_zeros() as usize + 1;
                     hits.interior(self.tile, take_record(&mut start, end), q, &mut scratch);
                     if hits.stats.matched_records >= limit {
-                        return hits;
+                        return;
                     }
                     bits &= bits - 1;
                 }
             }
         }
-        hits
     }
 }
 
@@ -484,6 +503,7 @@ struct Pipeline<'run, 'q> {
     pool: Option<&'run ThreadPool>,
     mmap: Option<&'run MmapFile>,
     tiles: Vec<SieveTile>,
+    results: Vec<Matches>,
     open: bool,
     escape: bool,
     stats: QueryStats,
@@ -504,6 +524,7 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             pool,
             mmap,
             tiles: Vec::new(),
+            results: Vec::new(),
             open: false,
             escape: false,
             stats: QueryStats::default(),
@@ -647,18 +668,22 @@ impl<'run, 'q> Pipeline<'run, 'q> {
                     .flush(job, &mut self.stats, out)?;
                 continue;
             }
-            let results: Vec<_> = in_pool(self.pool, || {
+            if self.results.len() < batch.len() {
+                self.results.resize_with(batch.len(), Matches::default);
+            }
+            let results = &mut self.results[..batch.len()];
+            in_pool(self.pool, || {
                 batch
                     .par_iter()
-                    .map(|job| job.evaluate(query, remaining))
-                    .collect()
+                    .zip(results.par_iter_mut())
+                    .for_each(|(job, hits)| job.evaluate_into(query, remaining, hits))
             });
-            for (job, mut hits) in batch.iter().zip(results) {
+            for (job, hits) in batch.iter().zip(results) {
                 let left = self.limit - self.stats.matched_records;
                 if hits.stats.matched_records > left {
                     // Only the crossing tile needs its ordered prefix recomputed.
                     // Its aggregate and buffered rows have not yet been committed.
-                    hits = job.evaluate(query, left);
+                    *hits = job.evaluate(query, left);
                 }
                 hits.flush(job, &mut self.stats, out)?;
                 if self.stats.matched_records == self.limit {
@@ -1067,6 +1092,41 @@ mod tests {
     }
 
     #[test]
+    fn ordered_output_reuses_small_slots_and_releases_oversized_rows() {
+        let query = crate::parse("select(.id)").unwrap();
+        let plan = Prepared::new(&query);
+        let mut reused = Matches::default();
+        let mut stats = QueryStats::default();
+        let mut out = Vec::new();
+        for n in [1, 2, 3] {
+            let row = format!("{{\"id\":{n}}}\n");
+            let tile = row.as_bytes();
+            let summary = sieve_tile(tile, false, &[], true);
+            let job = Job {
+                first: Some(tile),
+                tile,
+                summary: &summary,
+                open: false,
+                first_end: tile.len(),
+                last_end: tile.len(),
+            };
+            let old = reused.projected.as_ptr();
+            job.evaluate_into(&plan, u64::MAX, &mut reused);
+            if n > 1 {
+                assert_eq!(reused.projected.as_ptr(), old);
+            }
+            if n == 3 {
+                reused.projected.reserve(3 * TILE_BYTES);
+            }
+            reused.flush(&job, &mut stats, &mut out).unwrap();
+            assert_eq!(stats.matched_records, n);
+            assert!(reused.projected.is_empty());
+        }
+        assert_eq!(out, b"{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n");
+        assert_eq!(reused.projected.capacity(), 0);
+    }
+
+    #[test]
     fn adjacent_matches_share_writes_and_aggregates_allocate_no_output_ranges() {
         let mut tile = b"x\n".repeat(TILE_BYTES / 2);
         tile[TILE_BYTES / 2] = b'y';
@@ -1079,7 +1139,7 @@ mod tests {
             first_end: 2,
             last_end: tile.len(),
         };
-        let rows = job.evaluate(
+        let mut rows = job.evaluate(
             &Prepared::new(&crate::parse(r#"raw ~= "x""#).unwrap()),
             u64::MAX,
         );
