@@ -1,10 +1,7 @@
 //! Windowed query execution. Bitmap jobs retain slice references, and the
 //! ordered writer discards a window's matches before processing the next one.
 use crate::ast::{AggSpec, Query};
-use crate::{
-    json_eval::{group_key, Prepared, Selected, Spans},
-    planner::anchors,
-};
+use crate::json_eval::{group_key, Prepared, Selected, Spans};
 use prism_core::{seam::take_record, MmapFile, PrismError};
 use prism_hal_metal::{MetalEngine, TILE_BYTES};
 use prism_hal_simd::sieve::{sieve_tile, SieveTile};
@@ -232,8 +229,7 @@ fn sieve_window(
 ) -> Result<(), PrismError> {
     tiles.clear();
     if let QueryBackend::Vulkan(device) = backend {
-        *tiles = device.sieve(data, incoming, anchors)?;
-        return Ok(());
+        return device.sieve_into(data, incoming, anchors, tiles);
     }
     let mut cpu = data;
     if let QueryBackend::Metal(metal) = backend {
@@ -241,7 +237,13 @@ fn sieve_window(
         let alignment = mmap.page_size().max(TILE_BYTES);
         let whole = data.len() / alignment * alignment;
         if whole != 0 {
-            *tiles = metal.sieve(mmap, start..start + whole, incoming, anchors)?;
+            metal.sieve_session().sieve_into(
+                mmap,
+                start..start + whole,
+                incoming,
+                anchors,
+                tiles,
+            )?;
             cpu = &data[whole..];
         }
     }
@@ -279,6 +281,69 @@ fn sieve_window(
         }
     }
     Ok(())
+}
+
+/// Pipeline the next GPU sieve with ordered CPU evaluation of the current
+/// window. Only bitmap storage crosses threads. The file stays mapped and
+/// Metal resources never leave the submission thread.
+fn prefetch_gpu(
+    mmap: &MmapFile,
+    backend: QueryBackend<'_>,
+    anchors: &[Vec<u8>],
+    window: usize,
+    mut consume: impl FnMut(&[SieveTile]) -> Result<(), PrismError>,
+) -> Result<(), PrismError> {
+    use std::sync::mpsc::sync_channel;
+    std::thread::scope(|scope| {
+        let (release, recycle) = sync_channel(2);
+        let (ready, filled) = sync_channel(1);
+        for _ in 0..2 {
+            release.send(Vec::new()).expect("live GPU queue");
+        }
+        let producer = std::thread::Builder::new()
+            .name("prism-sieve".into())
+            .spawn_scoped(scope, move || {
+                let mut metal = match backend {
+                    QueryBackend::Metal(m) => Some(m.sieve_session()),
+                    _ => None,
+                };
+                let mut incoming = false;
+                for (index, bytes) in mmap.as_slice().chunks_exact(window).enumerate() {
+                    let Ok(mut tiles) = recycle.recv() else { break };
+                    if let Some(session) = &mut metal {
+                        let start = index * window;
+                        session.sieve_into(
+                            mmap,
+                            start..start + window,
+                            incoming,
+                            anchors,
+                            &mut tiles,
+                        )?;
+                    } else if let QueryBackend::Vulkan(device) = backend {
+                        device.sieve_into(bytes, incoming, anchors, &mut tiles)?;
+                    } else {
+                        return Err(PrismError::Invariant("GPU window requires a GPU backend"));
+                    }
+                    if tiles.len() != window / TILE_BYTES {
+                        return Err(PrismError::Invariant("incomplete GPU sieve window"));
+                    }
+                    incoming = tiles.last().unwrap().outgoing_escape;
+                    if ready.send(tiles).is_err() {
+                        break;
+                    }
+                }
+                Ok(())
+            })?;
+        // Both channels are scoped. An output error closes them before
+        // joining the producer, including when either queue is full.
+        for tiles in filled {
+            consume(&tiles)?;
+            let _ = release.send(tiles);
+        }
+        producer
+            .join()
+            .map_err(|_| PrismError::Invariant("GPU sieve thread panicked"))?
+    })
 }
 
 struct Job<'a> {
@@ -415,7 +480,6 @@ impl Job<'_> {
 struct Pipeline<'run, 'q> {
     query: &'run Prepared<'q>,
     limit: u64,
-    anchors: Vec<Vec<u8>>,
     backend: QueryBackend<'run>,
     pool: Option<&'run ThreadPool>,
     mmap: Option<&'run MmapFile>,
@@ -436,7 +500,6 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         Self {
             query,
             limit,
-            anchors: anchors(query.query),
             backend,
             pool,
             mmap,
@@ -472,7 +535,7 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         &mut self,
         source: &[u8],
         window: Range<usize>,
-        mut start: usize,
+        start: usize,
         prefix: &mut Vec<u8>,
         out: &mut impl Write,
     ) -> Result<usize, PrismError> {
@@ -484,7 +547,7 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             self.backend,
             self.mmap.map(|m| (m, window.start)),
             self.escape,
-            &self.anchors,
+            &self.query.anchors,
             self.pool,
             &mut tiles,
         )?;
@@ -492,6 +555,21 @@ impl<'run, 'q> Pipeline<'run, 'q> {
             p.sieve += begin.elapsed();
             p.input_bytes += data.len() as u64;
         }
+        let next = self.consume_window(source, window, start, prefix, out, &tiles);
+        self.tiles = tiles;
+        next
+    }
+
+    fn consume_window(
+        &mut self,
+        source: &[u8],
+        window: Range<usize>,
+        mut start: usize,
+        prefix: &mut Vec<u8>,
+        out: &mut impl Write,
+        tiles: &[SieveTile],
+    ) -> Result<usize, PrismError> {
+        let data = &source[window.clone()];
         let eval = self
             .stats
             .profile
@@ -591,7 +669,6 @@ impl<'run, 'q> Pipeline<'run, 'q> {
         if let (Some((begin, prev_write)), Some(p)) = (eval, &mut self.stats.profile) {
             p.eval_reduce += begin.elapsed().saturating_sub(p.write - prev_write);
         }
-        self.tiles = tiles;
         Ok(start)
     }
 
@@ -704,6 +781,28 @@ impl<'q> QuerySession<'q> {
             return Err(PrismError::InvalidChunkSize);
         }
         let mut offset = 0;
+        // Keep early termination demand-driven. Only full GPU windows are
+        // prefetched; a partial last window continues with the same state.
+        if self.limit.is_none()
+            && matches!(backend, QueryBackend::Metal(_) | QueryBackend::Vulkan(_))
+            && source.len() / window >= 2
+        {
+            let mut waiting = pipe.stats.profile.as_ref().map(|_| Instant::now());
+            prefetch_gpu(mmap, backend, &self.query.anchors, window, |tiles| {
+                if let (Some(begin), Some(p)) = (waiting, &mut pipe.stats.profile) {
+                    // Attribute only exposed GPU latency. Evaluation and I/O
+                    // overlapping the next dispatch are already accounted for.
+                    p.sieve += begin.elapsed();
+                    p.input_bytes += window as u64;
+                }
+                let end = offset + window;
+                start =
+                    pipe.consume_window(source, offset..end, start, &mut prefix, &mut out, tiles)?;
+                offset = end;
+                waiting = pipe.stats.profile.as_ref().map(|_| Instant::now());
+                Ok(())
+            })?;
+        }
         // For interactive queries try a single tile before growing the batch.
         let mut step = if self.limit.is_some() {
             window.min(alignment)

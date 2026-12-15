@@ -70,7 +70,7 @@ fn four_kib_page_offsets_scan_only_the_doubly_aligned_interior() {
         // Reject an invalid address before invoking the native no-copy API,
         // even if the caller bypasses the scan planner and supplies a full tile.
         assert!(matches!(
-            engine.submit(&view[..TILE_BYTES], PAGE, false, None),
+            engine.submit(&view[..TILE_BYTES], PAGE, false, None, None),
             Err(PrismError::Invariant(_))
         ));
         let head = TILE_BYTES - address_mod;
@@ -146,8 +146,11 @@ fn four_kib_sieve_preserves_each_original_tile_and_escape_carry() {
         let view = &storage[offset..offset + 15 * TILE_BYTES];
         assert_eq!(view.as_ptr() as usize % TILE_BYTES, address_mod);
         for incoming in [false, true] {
-            let result =
-                autoreleasepool(|_| engine.sieve_inner(view, PAGE, incoming, &anchors)).unwrap();
+            let mut result = Vec::new();
+            autoreleasepool(|_| {
+                engine.sieve_inner(view, PAGE, incoming, &anchors, &mut result, &mut None)
+            })
+            .unwrap();
             let mut carry = incoming;
             let expected: Vec<_> = view
                 .chunks_exact(TILE_BYTES)

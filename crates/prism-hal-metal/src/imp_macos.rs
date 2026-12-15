@@ -38,6 +38,48 @@ pub struct MetalEngine {
     sieve_pipeline: Metal<dyn MTLComputePipelineState>,
 }
 
+/// Never cache the no-copy input, whose lifetime is tied to a single mmap.
+/// Each in-flight command has exclusive use of both shared scratch buffers.
+#[derive(Clone)]
+struct Scratch {
+    entries: Metal<dyn MTLBuffer>,
+    output: Metal<dyn MTLBuffer>,
+}
+
+/// One caller's reusable GPU storage. Keep Metal buffers local to the
+/// submission thread; sharing an engine never shares writable buffers.
+pub struct MetalSieve<'a> {
+    device: &'a MetalEngine,
+    spare: Option<Scratch>,
+}
+
+impl MetalSieve<'_> {
+    /// Replace a window, reusing only storage from completed commands.
+    pub fn sieve_into(
+        &mut self,
+        mmap: &MmapFile,
+        range: std::ops::Range<usize>,
+        incoming_escape: bool,
+        anchors: &[Vec<u8>],
+        tiles: &mut Vec<SieveTile>,
+    ) -> Result<(), PrismError> {
+        tiles.clear();
+        let bytes = mmap.as_slice().get(range).ok_or(PrismError::Invariant(
+            "Metal sieve range exceeds the mapped input",
+        ))?;
+        autoreleasepool(|_| {
+            self.device.sieve_inner(
+                bytes,
+                mmap.page_size(),
+                incoming_escape,
+                anchors,
+                tiles,
+                &mut self.spare,
+            )
+        })
+    }
+}
+
 // hasUnifiedMemory is available starting with macOS Catalina.
 fn device() -> Option<Metal<dyn MTLDevice>> {
     if objc2::available!(macos = 10.15) {
@@ -137,10 +179,17 @@ impl MetalEngine {
         incoming_escape: bool,
         anchors: &[Vec<u8>],
     ) -> Result<Vec<SieveTile>, PrismError> {
-        let bytes = mmap.as_slice().get(range).ok_or(PrismError::Invariant(
-            "Metal sieve range exceeds the mapped input",
-        ))?;
-        autoreleasepool(|_| self.sieve_inner(bytes, mmap.page_size(), incoming_escape, anchors))
+        let mut tiles = Vec::new();
+        self.sieve_session()
+            .sieve_into(mmap, range, incoming_escape, anchors, &mut tiles)?;
+        Ok(tiles)
+    }
+
+    pub fn sieve_session(&self) -> MetalSieve<'_> {
+        MetalSieve {
+            device: self,
+            spare: None,
+        }
     }
 
     fn sieve_inner(
@@ -149,9 +198,11 @@ impl MetalEngine {
         page: usize,
         incoming_escape: bool,
         anchors: &[Vec<u8>],
-    ) -> Result<Vec<SieveTile>, PrismError> {
+        result: &mut Vec<SieveTile>,
+        spare: &mut Option<Scratch>,
+    ) -> Result<(), PrismError> {
         if bytes.is_empty() {
-            return Ok(Vec::new());
+            return Ok(());
         }
         if bytes.as_ptr() as usize % page != 0 || bytes.len() % page.max(TILE_BYTES) != 0 {
             return Err(PrismError::Invariant("invalid mapped Metal sieve range"));
@@ -160,18 +211,16 @@ impl MetalEngine {
             // Each result describes a tile on the caller's grid. Peeling a
             // prefix here would shift every LF bit and anchor boundary.
             let mut carry = incoming_escape;
-            return Ok(bytes
-                .chunks_exact(TILE_BYTES)
-                .map(|chunk| {
-                    let tile = sieve_tile(chunk, carry, anchors, false);
-                    carry = tile.outgoing_escape;
-                    tile
-                })
-                .collect());
+            result.extend(bytes.chunks_exact(TILE_BYTES).map(|chunk| {
+                let tile = sieve_tile(chunk, carry, anchors, false);
+                carry = tile.outgoing_escape;
+                tile
+            }));
+            return Ok(());
         }
         let args = SieveArgs::new(anchors);
         let mut incoming = incoming_escape;
-        let mut result = Vec::with_capacity(bytes.len() / TILE_BYTES);
+        result.reserve(bytes.len() / TILE_BYTES);
         let quantum = page.max(TILE_BYTES);
         let batch = self
             .device
@@ -183,7 +232,7 @@ impl MetalEngine {
             return Err(PrismError::InvalidChunkSize);
         }
         for block in bytes.chunks(batch) {
-            let mut flight = self.submit(block, page, incoming, Some(&args))?;
+            let mut flight = self.submit(block, page, incoming, Some(&args), spare.take())?;
             flight.wait()?;
             // SAFETY: Only sieve_tiles_kernel has been submitted for this
             // output, and the completed dispatch wrote one fully initialized
@@ -205,8 +254,10 @@ impl MetalEngine {
             if incoming != flight.outgoing {
                 return Err(PrismError::Invariant("Metal sieve terminal escape carry"));
             }
+            // No borrowed rows or GPU work remain at the next submission.
+            *spare = Some(flight.scratch.clone());
         }
-        Ok(result)
+        Ok(())
     }
 
     fn scan_inner(
@@ -260,10 +311,15 @@ impl MetalEngine {
         }
         let submit_result = (|| {
             for block in bytes[gpu_start..gpu_end].chunks(batch.max(1)) {
-                if pending.len() == 2 {
-                    pending.pop_front().unwrap().collect(&mut results)?;
-                }
-                let flight = self.submit(block, page, incoming, None)?;
+                let spare = if pending.len() == 2 {
+                    let completed = pending.pop_front().unwrap();
+                    let scratch = completed.scratch.clone();
+                    completed.collect(&mut results)?;
+                    Some(scratch)
+                } else {
+                    None
+                };
+                let flight = self.submit(block, page, incoming, None, spare)?;
                 incoming = flight.outgoing;
                 pending.push_back(flight);
             }
@@ -297,27 +353,49 @@ impl MetalEngine {
         Ok(stats)
     }
 
+    fn scratch(
+        &self,
+        groups: usize,
+        stride: usize,
+        previous: Option<Scratch>,
+    ) -> Result<Scratch, PrismError> {
+        let entries = groups + groups.div_ceil(THREADS_PER_TILE);
+        let output = groups * stride;
+        if let Some(buffers) = previous {
+            if buffers.output.length() >= output && buffers.entries.length() >= entries {
+                return Ok(buffers);
+            }
+        }
+        let allocate = |len| {
+            self.device
+                .newBufferWithLength_options(len, MTLResourceOptions::StorageModeShared)
+                .ok_or_else(|| PrismError::Metal("cannot allocate tile scratch buffers".into()))
+        };
+        Ok(Scratch {
+            entries: allocate(entries)?,
+            output: allocate(output)?,
+        })
+    }
+
     fn prepare_tile_entries(
         &self,
         encoder: &ProtocolObject<dyn MTLComputeCommandEncoder>,
         input: &ProtocolObject<dyn MTLBuffer>,
+        entries: &ProtocolObject<dyn MTLBuffer>,
         bytes: &[u8],
         incoming: bool,
-    ) -> Result<(Metal<dyn MTLBuffer>, bool), PrismError> {
+    ) -> Result<bool, PrismError> {
         let groups = bytes.len() / TILE_BYTES;
         // Seed one four-MiB stripe at a time; touching every mmap page on the
         // CPU incurs sparse page faults even when ordinary JSON ends in LF.
         const STRIPE_TILES: usize = THREADS_PER_TILE;
         let stripes = groups.div_ceil(STRIPE_TILES);
         let tiles = u32::try_from(groups).map_err(|_| PrismError::InvalidChunkSize)?;
-        let entries = self
-            .device
-            .newBufferWithLength_options(groups + stripes, MTLResourceOptions::StorageModeShared)
-            .ok_or_else(|| PrismError::Metal("cannot allocate tile escape carries".into()))?;
         let mut outgoing = incoming;
-        // SAFETY: The new shared buffer contains groups tile entries followed
-        // by stripes seed bytes. Only the CPU accesses the uninitialized tail
-        // before submission; each seed is initialized by the loop below.
+        // SAFETY: scratch() checked capacity for groups entries and stripes
+        // seeds. The buffer is new or was returned after GPU completion.
+        // This submission has exclusive use and initializes every seed before
+        // encoding any GPU access, even when a prior batch had more tiles.
         let seeds = unsafe {
             std::slice::from_raw_parts_mut(
                 entries
@@ -343,7 +421,7 @@ impl MetalEngine {
         // Flight retains input, entries and the mmap borrow through completion.
         unsafe {
             encoder.setBuffer_offset_atIndex(Some(input), 0, 0);
-            encoder.setBuffer_offset_atIndex(Some(&entries), 0, 2);
+            encoder.setBuffer_offset_atIndex(Some(entries), 0, 2);
             encoder.setBytes_length_atIndex(NonNull::from(&tiles).cast(), mem::size_of::<u32>(), 3);
             encoder.setThreadgroupMemoryLength_atIndex(
                 GROUP_SCRATCH_BYTES
@@ -360,7 +438,7 @@ impl MetalEngine {
             TILE_GROUP,
         );
         encoder.memoryBarrierWithScope(MTLBarrierScope::Buffers);
-        Ok((entries, outgoing))
+        Ok(outgoing)
     }
 
     fn submit<'a>(
@@ -369,6 +447,7 @@ impl MetalEngine {
         page: usize,
         incoming: bool,
         sieve: Option<&SieveArgs>,
+        spare: Option<Scratch>,
     ) -> Result<Flight<'a>, PrismError> {
         let len = bytes.len();
         let pointer = bytes.as_ptr();
@@ -407,10 +486,7 @@ impl MetalEngine {
         } else {
             mem::size_of::<GpuTileSummary>()
         };
-        let output = self
-            .device
-            .newBufferWithLength_options(groups * stride, options)
-            .ok_or_else(|| PrismError::Metal("cannot allocate tile summaries".into()))?;
+        let scratch = self.scratch(groups, stride, spare)?;
         let command = self
             .queue
             .commandBuffer()
@@ -423,7 +499,8 @@ impl MetalEngine {
         } else {
             &self.pipeline
         };
-        let (entries, outgoing) = self.prepare_tile_entries(&encoder, &input, bytes, incoming)?;
+        let outgoing =
+            self.prepare_tile_entries(&encoder, &input, &scratch.entries, bytes, incoming)?;
         encoder.setComputePipelineState(pipeline);
         // SAFETY: Both kernels read exactly the complete page- and tile-aligned
         // input and write one output struct per group. The offsets are zero,
@@ -441,7 +518,7 @@ impl MetalEngine {
                     3,
                 );
             }
-            encoder.setBuffer_offset_atIndex(Some(&output), 0, 1);
+            encoder.setBuffer_offset_atIndex(Some(&scratch.output), 0, 1);
             encoder.setThreadgroupMemoryLength_atIndex(
                 GROUP_SCRATCH_BYTES * (THREADS_PER_TILE / pipeline.threadExecutionWidth()),
                 0,
@@ -460,8 +537,7 @@ impl MetalEngine {
         Ok(Flight {
             command,
             _input: input,
-            _entries: entries,
-            output,
+            scratch,
             bytes,
             incoming,
             outgoing,
@@ -473,8 +549,7 @@ impl MetalEngine {
 struct Flight<'a> {
     command: Metal<dyn MTLCommandBuffer>,
     _input: Metal<dyn MTLBuffer>,
-    _entries: Metal<dyn MTLBuffer>,
-    output: Metal<dyn MTLBuffer>,
+    scratch: Scratch,
     bytes: &'a [u8],
     incoming: bool,
     outgoing: bool,
@@ -498,15 +573,16 @@ impl Flight<'_> {
     // Caller must match T with the submitted MSL output ABI and wait first.
     unsafe fn rows<T>(&self) -> Result<&[T], PrismError> {
         let count = self.bytes.len() / TILE_BYTES;
-        let ptr = self.output.contents().cast::<T>();
-        if self.output.length() != count * mem::size_of::<T>()
+        let ptr = self.scratch.output.contents().cast::<T>();
+        if self.scratch.output.length() < count * mem::size_of::<T>()
             || ptr.as_ptr() as usize % mem::align_of::<T>() != 0
         {
             return Err(PrismError::Invariant("Metal summary buffer layout"));
         }
         // SAFETY: The caller established completion and the exact T written
         // per group. Shared storage is coherent and aligned/sized as checked.
-        // The returned borrow cannot outlive self.output.
+        // Read only this command's initialized prefix. Its borrow cannot
+        // outlive Flight, so the storage cannot be reused while borrowed.
         Ok(unsafe { std::slice::from_raw_parts(ptr.as_ptr(), count) })
     }
 

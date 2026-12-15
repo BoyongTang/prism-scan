@@ -556,6 +556,7 @@ pub(super) struct Projection {
 
 pub(crate) struct Prepared<'q> {
     pub query: &'q Query,
+    pub anchors: Vec<Vec<u8>>,
     paths: Paths<'q>,
     needle: Option<crate::planner::RowNeedle>,
     pub(super) integer: Option<crate::planner::IntegerGuard>,
@@ -587,6 +588,7 @@ impl<'q> Prepared<'q> {
         };
         Self {
             query,
+            anchors: crate::planner::anchors(query),
             paths,
             needle,
             integer: query

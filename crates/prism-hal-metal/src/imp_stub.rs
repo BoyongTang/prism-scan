@@ -33,7 +33,28 @@ impl MetalEngine {
         Err(PrismError::MetalUnavailable)
     }
 
+    pub fn sieve_session(&self) -> MetalSieve<'_> {
+        MetalSieve { _device: self }
+    }
+
     pub fn scan(&self, _: &MmapFile, _: &ChunkPlan, _: usize) -> Result<ScanStats, PrismError> {
+        Err(PrismError::MetalUnavailable)
+    }
+}
+
+pub struct MetalSieve<'a> {
+    _device: &'a MetalEngine,
+}
+
+impl MetalSieve<'_> {
+    pub fn sieve_into(
+        &mut self,
+        _: &MmapFile,
+        _: std::ops::Range<usize>,
+        _: bool,
+        _: &[Vec<u8>],
+        _: &mut Vec<prism_hal_simd::sieve::SieveTile>,
+    ) -> Result<(), PrismError> {
         Err(PrismError::MetalUnavailable)
     }
 }
